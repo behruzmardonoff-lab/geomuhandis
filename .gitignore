@@ -1,0 +1,25 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Editor & OS files
+.vscode/
+.idea/
+.DS_Store
+
+# Environment / workspace dotfiles (never commit home dir files)
+.android/
+.gemini/
+.gradle/
+.bash_logout
+.bashrc
+.profile
+.cache/
+.npm/
+.config/
+.gitconfig
+*.tsbuildinfo
+upload/
+*.log

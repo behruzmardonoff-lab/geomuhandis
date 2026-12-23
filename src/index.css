@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #3b434f;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smoked dark-amber glass panel with thin brass border */
+.hud-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 22, 16, 0.80) 0%,
+    rgba(19, 15, 11, 0.88) 100%
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 168, 78, 0.42);
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 223, 148, 0.16);
+}
+
+.hud-btn {
+  background: linear-gradient(
+    180deg,
+    rgba(44, 34, 22, 0.82) 0%,
+    rgba(26, 20, 13, 0.92) 100%
+  );
+  border: 1px solid rgba(214, 170, 78, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 150, 0.15),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: transform 110ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.hud-btn:hover:not(:disabled) {
+  border-color: rgba(245, 198, 92, 0.85);
+  background: linear-gradient(
+    180deg,
+    rgba(64, 48, 28, 0.90) 0%,
+    rgba(36, 27, 17, 0.95) 100%
+  );
+}
+
+.hud-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+}
+
+.hud-btn:disabled {
+  opacity: 0.48;
+  border-color: rgba(160, 132, 82, 0.24);
+  cursor: not-allowed;
+}
+
+.hud-btn-boost-active {
+  background: linear-gradient(
+    180deg,
+    rgba(232, 128, 32, 0.92) 0%,
+    rgba(176, 82, 16, 0.96) 100%
+  );
+  border-color: rgba(255, 224, 120, 0.95);
+  box-shadow:
+    0 0 16px rgba(245, 166, 35, 0.52),
+    inset 0 1px 0 rgba(255, 244, 200, 0.4);
+}
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.86);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -52px) scale(0.96);
+  }
+}
+
+.floating-cash {
+  animation: floatUpFade 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pulseSoft {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
