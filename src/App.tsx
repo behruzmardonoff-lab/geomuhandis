@@ -1,9 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BankruptcyModal } from './components/BankruptcyModal';
 import { BottomBar } from './components/BottomBar';
+import { ContractsDrawer } from './components/ContractsDrawer';
+import { EventOverlays } from './components/EventOverlays';
+import { FinanceModal } from './components/FinanceModal';
+import { MiniGameModal } from './components/MiniGameModal';
 import { RazvedkaModal } from './components/RazvedkaModal';
 import { RoomSwitcher } from './components/RoomSwitcher';
+import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
 import { geoAudio } from './game/audio';
+import {
+  createNextContract,
+  createRandomEvent,
+  getLabBatchVariableCost,
+  getMaxCreditLimit,
+  getMechanicHireCost,
+  getResistanceProfile,
+  MAX_MECHANICS,
+  settleEndOfShift,
+  SHIFT_DURATION_SECONDS,
+} from './game/economy';
 import {
   ARBITRATION_COOLDOWN_SECONDS,
   BOOST_DURATION_SECONDS,
@@ -30,18 +47,23 @@ import {
   getShelfUpgradeCost,
   getTruckUpgradeCost,
   getWorkerUpgradeCost,
+  hasSavedProgress,
   loadGameState,
   MAX_VISIBLE_WORKERS,
   MINE_CONFIGS,
+  resetGameState,
   resolveExplorationSurvey,
   saveGameState,
 } from './game/state';
 import type {
+  ActiveRandomEvent,
   AssayReport,
+  ContractItem,
   ExplorationSectorId,
   FloatingPopup,
   GameState,
   MineType,
+  ShiftSummaryReport,
   StageId,
 } from './game/types';
 import { KesishScene } from './scenes/KesishScene';
@@ -51,16 +73,41 @@ import { MaydalashScene } from './scenes/MaydalashScene';
 import { OmborScene } from './scenes/OmborScene';
 import { XaritaScene } from './scenes/XaritaScene';
 
+function updateContractProgress(
+  contracts: ContractItem[],
+  update: (c: ContractItem) => number
+): ContractItem[] {
+  return contracts.map((c) => {
+    if (c.progress >= c.target) return c;
+    const nextProgress = Math.min(c.target, update(c));
+    return nextProgress === c.progress ? c : { ...c, progress: nextProgress };
+  });
+}
+
 export function App() {
   const [state, setState] = useState<GameState>(() => loadGameState());
+  const [showTitle, setShowTitle] = useState(true);
+  const [hadExistingSave, setHadExistingSave] = useState(() => hasSavedProgress());
+
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [lastAssay, setLastAssay] = useState<AssayReport | null>(null);
   const [arbitrationPulseNonce, setArbitrationPulseNonce] = useState(0);
+
   const [razvedkaOpen, setRazvedkaOpen] = useState(false);
+  const [financeOpen, setFinanceOpen] = useState(false);
+  const [contractsOpen, setContractsOpen] = useState(false);
+  const [miniGameOpen, setMiniGameOpen] = useState(false);
+
+  const [activeEvent, setActiveEvent] = useState<ActiveRandomEvent | null>(null);
+  const [shiftToast, setShiftToast] = useState<ShiftSummaryReport | null>(null);
+
   const popupIdRef = useRef(1);
   const assayIdRef = useRef(1);
+  const eventIdRef = useRef(1);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const eventRef = useRef(activeEvent);
+  eventRef.current = activeEvent;
 
   // Sync mute state with Web Audio engine
   useEffect(() => {
@@ -92,6 +139,7 @@ export function App() {
     state.rigCount,
     state.markingLevel,
     state.truckCount,
+    state.mechanicCount,
     state.pendingLogistics,
     state.activeMine,
     state.unlockedMines,
@@ -99,6 +147,15 @@ export function App() {
     state.explorationState,
     state.arbitrationPending,
     state.arbitrationCooldown,
+    state.arbitrationCompletedCount,
+    state.shiftDay,
+    state.shiftElapsed,
+    state.shiftRevenue,
+    state.shiftVariableCosts,
+    state.contracts,
+    state.contractsCompleted,
+    state.isBankrupt,
+    state.credit,
     state.upgrades.saw,
     state.upgrades.oven,
     state.upgrades.workers,
@@ -111,19 +168,85 @@ export function App() {
     state.muted,
   ]);
 
-  // Smooth countdown timer for 2× Tezlik boost
+  // Smooth countdown timer for 2× Tezlik & +25% Mini-game bonus
   useEffect(() => {
-    if (state.boostRemaining <= 0) return;
+    if (state.boostRemaining <= 0 && state.bonusRewardRemaining <= 0) return;
     const interval = window.setInterval(() => {
-      setState((prev) => {
-        if (prev.boostRemaining <= 0.1) {
-          return { ...prev, boostRemaining: 0 };
-        }
-        return { ...prev, boostRemaining: Math.max(0, prev.boostRemaining - 0.1) };
-      });
+      setState((prev) => ({
+        ...prev,
+        boostRemaining: prev.boostRemaining <= 0.1 ? 0 : Math.max(0, prev.boostRemaining - 0.1),
+        bonusRewardRemaining:
+          prev.bonusRewardRemaining <= 0.1 ? 0 : Math.max(0, prev.bonusRewardRemaining - 0.1),
+      }));
     }, 100);
     return () => window.clearInterval(interval);
-  }, [state.boostRemaining > 0]);
+  }, [state.boostRemaining > 0, state.bonusRewardRemaining > 0]);
+
+  // End-of-Shift 60s clock & fixed expense settlement
+  useEffect(() => {
+    if (showTitle || state.isBankrupt) return;
+    const timer = window.setInterval(() => {
+      setState((prev) => {
+        if (prev.isBankrupt) return prev;
+        const nextElapsed = prev.shiftElapsed + 1;
+        if (nextElapsed >= SHIFT_DURATION_SECONDS) {
+          const { nextState, summary } = settleEndOfShift(prev);
+          setShiftToast(summary);
+          if (nextState.isBankrupt) {
+            geoAudio.playAlertBeep();
+          } else {
+            geoAudio.playClick();
+          }
+          return nextState;
+        }
+        return { ...prev, shiftElapsed: nextElapsed };
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [showTitle, state.isBankrupt]);
+
+  // Auto-hide shift summary toast after 6s
+  useEffect(() => {
+    if (!shiftToast) return;
+    const t = window.setTimeout(() => setShiftToast(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [shiftToast]);
+
+  // Dynamic Random Events scheduler & countdown
+  useEffect(() => {
+    if (showTitle || state.isBankrupt) return;
+
+    if (activeEvent) {
+      const tick = window.setInterval(() => {
+        setActiveEvent((prev) => {
+          if (!prev) return null;
+          const next = prev.remainingSeconds - 1;
+          if (next <= 0) {
+            if (prev.kind === 'breakdown' && stateRef.current.mechanicCount > 0) {
+              geoAudio.playUpgrade();
+            }
+            return null;
+          }
+          return { ...prev, remainingSeconds: next };
+        });
+      }, 1000);
+      return () => window.clearInterval(tick);
+    }
+
+    const res = getResistanceProfile(stateRef.current);
+    const delayMs = Math.max(18000, Math.round(34000 - res.scaleIndex * 1800));
+    const spawnTimer = window.setTimeout(() => {
+      if (showTitle || stateRef.current.isBankrupt) return;
+      const ev = createRandomEvent(eventIdRef.current++, stateRef.current);
+      geoAudio.playAlertBeep();
+      setActiveEvent(ev);
+      if (ev.kind === 'arbitration_alert') {
+        setState((prev) => ({ ...prev, arbitrationPending: true, arbitrationCooldown: 0 }));
+      }
+    }, delayMs);
+
+    return () => window.clearTimeout(spawnTimer);
+  }, [showTitle, state.isBankrupt, activeEvent?.id]);
 
   // Exploration (`Razvedka`) countdown timer
   useEffect(() => {
@@ -167,7 +290,7 @@ export function App() {
 
   // Arbitration audit timer
   useEffect(() => {
-    if (state.arbitrationPending) return;
+    if (state.arbitrationPending || showTitle || state.isBankrupt) return;
     const interval = window.setInterval(() => {
       setState((prev) => {
         if (prev.arbitrationPending) return prev;
@@ -180,10 +303,11 @@ export function App() {
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [state.arbitrationPending]);
+  }, [state.arbitrationPending, showTitle, state.isBankrupt]);
 
   // Lightweight background upstream flow so inactive rooms keep the 9-stage chain alive
   useEffect(() => {
+    if (showTitle || state.isBankrupt) return;
     const boostMult = state.boostRemaining > 0 ? 2 : 1;
 
     if (state.activeStage === 'kesish') {
@@ -260,7 +384,6 @@ export function App() {
     }
 
     if (state.activeStage === 'xarita') {
-      // On Xarita overworld, mines & workshops steadily generate haulage volume for trucks to clear
       const prodRate = (1 + (state.rigCount - 1) * 0.35 + (state.upgrades.saw - 1) * 0.15) * boostMult;
       const intervalMs = Math.max(1100, Math.round(3200 / prodRate));
       const timer = window.setInterval(() => {
@@ -275,6 +398,8 @@ export function App() {
 
     return undefined;
   }, [
+    showTitle,
+    state.isBankrupt,
     state.activeStage,
     state.rigCount,
     state.markingLevel,
@@ -297,6 +422,24 @@ export function App() {
     },
     []
   );
+
+  // --- Title & Restart Handlers ---
+  const handleContinueGame = useCallback(() => {
+    geoAudio.playClick();
+    setShowTitle(false);
+  }, []);
+
+  const handleStartNewGame = useCallback(() => {
+    geoAudio.playClick();
+    const fresh = resetGameState();
+    setState(fresh);
+    setHadExistingSave(false);
+    setActiveEvent(null);
+    setShiftToast(null);
+    setLastAssay(null);
+    setPopups([]);
+    setShowTitle(false);
+  }, []);
 
   const handleToggleMute = useCallback(() => {
     setState((prev) => {
@@ -326,17 +469,130 @@ export function App() {
     }));
   }, []);
 
+  // --- Finance, Credit & Mechanic Handlers ---
+  const handleTakeLoan = useCallback((amount: number, interestRate: number) => {
+    setState((prev) => {
+      const maxCredit = getMaxCreditLimit(prev.reputation);
+      if (prev.credit.debt + amount > maxCredit) return prev;
+      geoAudio.playCashDing();
+      const totalDebt = prev.credit.debt + amount;
+      const blendedRate =
+        prev.credit.debt === 0
+          ? interestRate
+          : Number(
+              ((prev.credit.debt * prev.credit.interestRate + amount * interestRate) / totalDebt).toFixed(3)
+            );
+      return {
+        ...prev,
+        cash: prev.cash + amount,
+        credit: {
+          ...prev.credit,
+          debt: totalDebt,
+          interestRate: blendedRate,
+          isAtRisk: false,
+        },
+      };
+    });
+  }, []);
+
+  const handleRepayLoan = useCallback((amount: number) => {
+    setState((prev) => {
+      const pay = Math.min(amount, prev.credit.debt);
+      if (pay <= 0 || prev.cash < pay) return prev;
+      geoAudio.playUpgrade();
+      const nextDebt = prev.credit.debt - pay;
+      return {
+        ...prev,
+        cash: prev.cash - pay,
+        credit: {
+          ...prev.credit,
+          debt: nextDebt,
+          warningShifts: nextDebt === 0 ? 0 : prev.credit.warningShifts,
+          isAtRisk: nextDebt === 0 ? false : prev.credit.isAtRisk,
+        },
+      };
+    });
+  }, []);
+
+  const handleHireMechanic = useCallback(() => {
+    setState((prev) => {
+      if (prev.mechanicCount >= MAX_MECHANICS) return prev;
+      const cost = getMechanicHireCost(prev.mechanicCount);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        mechanicCount: prev.mechanicCount + 1,
+      };
+    });
+  }, []);
+
+  // --- Contracts & Mini-Game Handlers ---
+  const handleClaimContract = useCallback(
+    (contractId: string) => {
+      const curr = stateRef.current;
+      const target = curr.contracts.find((c) => c.id === contractId);
+      if (!target || target.progress < target.target) return;
+
+      geoAudio.playDiscoveryFanfare();
+      pushPopup(
+        `+$${target.rewardCash} · +${target.rewardRep}★`,
+        Math.round(window.innerWidth * 0.5),
+        Math.round(window.innerHeight * 0.38),
+        'arbitration'
+      );
+
+      setState((prev) => {
+        const nextCompleted = prev.contractsCompleted + 1;
+        const replacement = createNextContract(nextCompleted, prev.unlockedMines.length);
+        return {
+          ...prev,
+          cash: prev.cash + target.rewardCash,
+          totalEarned: prev.totalEarned + target.rewardCash,
+          shiftRevenue: prev.shiftRevenue + target.rewardCash,
+          reputation: prev.reputation + target.rewardRep,
+          contractsCompleted: nextCompleted,
+          contracts: prev.contracts.map((c) => (c.id === contractId ? replacement : c)),
+        };
+      });
+    },
+    [pushPopup]
+  );
+
+  const handleMiniGameWin = useCallback(() => {
+    geoAudio.playDiscoveryFanfare();
+    setState((prev) => ({
+      ...prev,
+      boostRemaining: Math.max(prev.boostRemaining, 12),
+      bonusRewardRemaining: Math.max(prev.bonusRewardRemaining, 20),
+    }));
+  }, []);
+
+  // --- Dynamic Event Action Handlers ---
+  const handleRepairBreakdown = useCallback(() => {
+    geoAudio.playUpgrade();
+    setActiveEvent(null);
+  }, []);
+
+  const handleRestorePower = useCallback(() => {
+    geoAudio.playBoost();
+    setActiveEvent(null);
+  }, []);
+
+  const handleJumpToOmborEvent = useCallback(() => {
+    geoAudio.playClick();
+    setActiveEvent(null);
+    setState((prev) => ({ ...prev, activeStage: 'ombor', arbitrationPending: true }));
+  }, []);
+
   // --- Kon & Xarita Upgrade Handlers ---
   const handleBuyRig = useCallback(() => {
     setState((prev) => {
       const cost = getRigUpgradeCost(prev.rigCount);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return {
-        ...prev,
-        cash: prev.cash - cost,
-        rigCount: prev.rigCount + 1,
-      };
+      return { ...prev, cash: prev.cash - cost, rigCount: prev.rigCount + 1 };
     });
   }, []);
 
@@ -345,11 +601,7 @@ export function App() {
       const cost = getMarkingUpgradeCost(prev.markingLevel);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return {
-        ...prev,
-        cash: prev.cash - cost,
-        markingLevel: prev.markingLevel + 1,
-      };
+      return { ...prev, cash: prev.cash - cost, markingLevel: prev.markingLevel + 1 };
     });
   }, []);
 
@@ -372,11 +624,7 @@ export function App() {
       const cost = getTruckUpgradeCost(prev.truckCount);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return {
-        ...prev,
-        cash: prev.cash - cost,
-        truckCount: prev.truckCount + 1,
-      };
+      return { ...prev, cash: prev.cash - cost, truckCount: prev.truckCount + 1 };
     });
   }, []);
 
@@ -384,11 +632,7 @@ export function App() {
     setState((prev) => {
       if (!prev.unlockedMines.includes(mine)) return prev;
       geoAudio.playClick();
-      return {
-        ...prev,
-        activeMine: mine,
-        rockHardness: MINE_CONFIGS[mine].hardness,
-      };
+      return { ...prev, activeMine: mine, rockHardness: MINE_CONFIGS[mine].hardness };
     });
   }, []);
 
@@ -404,6 +648,9 @@ export function App() {
         activeMine: mine,
         rockHardness: cfg.hardness,
         reputation: prev.reputation + 6,
+        contracts: updateContractProgress(prev.contracts, (c) =>
+          c.kind === 'discover_mine' ? c.progress + 1 : c.progress
+        ),
       }));
     } else {
       geoAudio.playClick();
@@ -458,6 +705,7 @@ export function App() {
         exp.targetMine && !prev.unlockedMines.includes(exp.targetMine)
           ? [...prev.unlockedMines, exp.targetMine]
           : prev.unlockedMines;
+      const unlockedNewMine = nextUnlocked.length > prev.unlockedMines.length;
       const nextActiveMine = exp.targetMine ?? prev.activeMine;
       const nextRichBonus =
         exp.outcome === 'rich_gold' ? Number((prev.richGoldBonus + 0.25).toFixed(2)) : prev.richGoldBonus;
@@ -468,6 +716,11 @@ export function App() {
         activeMine: nextActiveMine,
         richGoldBonus: nextRichBonus,
         reputation: prev.reputation + 8,
+        contracts: unlockedNewMine
+          ? updateContractProgress(prev.contracts, (c) =>
+              c.kind === 'discover_mine' ? c.progress + 1 : c.progress
+            )
+          : prev.contracts,
         explorationState: {
           ...createInitialExplorationState(),
           completedCount: exp.completedCount + 1,
@@ -488,17 +741,13 @@ export function App() {
     }));
   }, []);
 
-  // --- Kesish Upgrade Handlers ---
+  // --- Kesish / Maydalash / Ombor / Lab Upgrade Handlers ---
   const handleUpgradeSaw = useCallback(() => {
     setState((prev) => {
       const cost = getSawUpgradeCost(prev.upgrades.saw);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return {
-        ...prev,
-        cash: prev.cash - cost,
-        upgrades: { ...prev.upgrades, saw: prev.upgrades.saw + 1 },
-      };
+      return { ...prev, cash: prev.cash - cost, upgrades: { ...prev.upgrades, saw: prev.upgrades.saw + 1 } };
     });
   }, []);
 
@@ -507,11 +756,7 @@ export function App() {
       const cost = getOvenUpgradeCost(prev.upgrades.oven);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return {
-        ...prev,
-        cash: prev.cash - cost,
-        upgrades: { ...prev.upgrades, oven: prev.upgrades.oven + 1 },
-      };
+      return { ...prev, cash: prev.cash - cost, upgrades: { ...prev.upgrades, oven: prev.upgrades.oven + 1 } };
     });
   }, []);
 
@@ -529,7 +774,6 @@ export function App() {
     });
   }, []);
 
-  // --- Maydalash Upgrade Handlers ---
   const handleUpgradeCrusher = useCallback(() => {
     setState((prev) => {
       const cost = getCrusherUpgradeCost(prev.upgrades.crusher);
@@ -570,17 +814,12 @@ export function App() {
     });
   }, []);
 
-  // --- Ombor Upgrade & Arbitration Handlers ---
   const handleUpgradeShelf = useCallback(() => {
     setState((prev) => {
       const cost = getShelfUpgradeCost(prev.shelfLevel);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return {
-        ...prev,
-        cash: prev.cash - cost,
-        shelfLevel: prev.shelfLevel + 1,
-      };
+      return { ...prev, cash: prev.cash - cost, shelfLevel: prev.shelfLevel + 1 };
     });
   }, []);
 
@@ -602,11 +841,13 @@ export function App() {
     (screenX?: number, screenY?: number) => {
       const curr = stateRef.current;
       if (!curr.arbitrationPending) return;
-      const { payout, repGain } = getArbitrationReward(
+      const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
+      const { payout: basePay, repGain } = getArbitrationReward(
         curr.shelfLevel,
         curr.reputation,
         curr.halfCoresStored + curr.duplicateCount
       );
+      const payout = Math.round(basePay * bonusMult);
       geoAudio.playArbitrationChime();
       setArbitrationPulseNonce((n) => n + 1);
 
@@ -618,25 +859,25 @@ export function App() {
         ...prev,
         cash: prev.cash + payout,
         totalEarned: prev.totalEarned + payout,
+        shiftRevenue: prev.shiftRevenue + payout,
         reputation: prev.reputation + repGain,
         arbitrationPending: false,
         arbitrationCooldown: ARBITRATION_COOLDOWN_SECONDS,
+        arbitrationCompletedCount: prev.arbitrationCompletedCount + 1,
+        contracts: updateContractProgress(prev.contracts, (c) =>
+          c.kind === 'pass_arbitration' ? c.progress + 1 : c.progress
+        ),
       }));
     },
     [pushPopup]
   );
 
-  // --- Lab Upgrade Handlers ---
   const handleUpgradeQaqc = useCallback(() => {
     setState((prev) => {
       const cost = getQaqcUpgradeCost(prev.qaqcLevel);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return {
-        ...prev,
-        cash: prev.cash - cost,
-        qaqcLevel: prev.qaqcLevel + 1,
-      };
+      return { ...prev, cash: prev.cash - cost, qaqcLevel: prev.qaqcLevel + 1 };
     });
   }, []);
 
@@ -645,11 +886,7 @@ export function App() {
       const cost = getAnalyzerUpgradeCost(prev.analyzerLevel);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return {
-        ...prev,
-        cash: prev.cash - cost,
-        analyzerLevel: prev.analyzerLevel + 1,
-      };
+      return { ...prev, cash: prev.cash - cost, analyzerLevel: prev.analyzerLevel + 1 };
     });
   }, []);
 
@@ -667,30 +904,45 @@ export function App() {
     });
   }, []);
 
-  // --- Scene Production Callbacks ---
+  // --- Scene Production Callbacks (Respecting Breakdowns, Outages, Dust Storm & +25% Mini-game Bonus) ---
+  const isStageBlocked = (stage: StageId): boolean => {
+    const ev = eventRef.current;
+    if (!ev) return false;
+    if (ev.kind === 'power_outage') return true;
+    if (ev.kind === 'breakdown' && ev.targetStage === stage) return true;
+    return false;
+  };
+
   const handleCoreBoxTagged = useCallback(
     (screenX: number, screenY: number) => {
+      if (showTitle || stateRef.current.isBankrupt || isStageBlocked('kon')) return;
       const curr = stateRef.current;
-      const payout = getCoreBoxPayout(curr.markingLevel, curr.activeMine, curr.richGoldBonus);
+      const dustPenalty = eventRef.current?.kind === 'dust_storm' ? 0.65 : 1.0;
+      const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
+      const payout = Math.round(
+        getCoreBoxPayout(curr.markingLevel, curr.activeMine, curr.richGoldBonus) * dustPenalty * bonusMult
+      );
       geoAudio.playCashDing();
       pushPopup(`+$${payout}`, screenX, screenY, 'cash');
       setState((prev) => ({
         ...prev,
         cash: prev.cash + payout,
         totalEarned: prev.totalEarned + payout,
+        shiftRevenue: prev.shiftRevenue + payout,
         rawCoresDelivered: prev.rawCoresDelivered + 1,
         rawCoreQueue: prev.rawCoreQueue + 1,
         pendingLogistics: Math.min(30, prev.pendingLogistics + 1),
       }));
     },
-    [pushPopup]
+    [pushPopup, showTitle]
   );
 
   const handleDrillPulse = useCallback(() => {
-    geoAudio.playDrillImpact();
-  }, []);
+    if (!showTitle) geoAudio.playDrillImpact();
+  }, [showTitle]);
 
   const handleTruckDelivery = useCallback(() => {
+    if (showTitle || stateRef.current.isBankrupt) return;
     setState((prev) => {
       const cleared = Math.min(prev.pendingLogistics, Math.max(1, prev.truckCount));
       if (cleared <= 0) return prev;
@@ -700,27 +952,24 @@ export function App() {
         driedQueue: Math.min(30, prev.driedQueue + 1),
       };
     });
-  }, []);
+  }, [showTitle]);
 
   const handleHalfCoreStored = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      halfCoresStored: prev.halfCoresStored + 1,
-    }));
-  }, []);
+    if (showTitle || stateRef.current.isBankrupt || isStageBlocked('kesish')) return;
+    setState((prev) => ({ ...prev, halfCoresStored: prev.halfCoresStored + 1 }));
+  }, [showTitle]);
 
   const handleSawCut = useCallback(() => {
-    geoAudio.playSawSplit();
-  }, []);
+    if (!showTitle) geoAudio.playSawSplit();
+  }, [showTitle]);
 
   const handleCrateDelivered = useCallback(
     (screenX: number, screenY: number) => {
+      if (showTitle || stateRef.current.isBankrupt || isStageBlocked('kesish')) return;
       const curr = stateRef.current;
-      const payout = getCratePayout(
-        curr.upgrades.oven,
-        curr.upgrades.saw,
-        curr.activeMine,
-        curr.richGoldBonus
+      const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
+      const payout = Math.round(
+        getCratePayout(curr.upgrades.oven, curr.upgrades.saw, curr.activeMine, curr.richGoldBonus) * bonusMult
       );
       geoAudio.playCashDing();
       pushPopup(`+$${payout}`, screenX, screenY, 'cash');
@@ -728,45 +977,49 @@ export function App() {
         ...prev,
         cash: prev.cash + payout,
         totalEarned: prev.totalEarned + payout,
+        shiftRevenue: prev.shiftRevenue + payout,
         rawCoreQueue: Math.max(0, prev.rawCoreQueue - 1),
         driedCount: prev.driedCount + 1,
         driedQueue: prev.driedQueue + 1,
         pendingLogistics: Math.min(30, prev.pendingLogistics + 1),
+        contracts: updateContractProgress(prev.contracts, (c) =>
+          c.kind === 'dry_crates' ? c.progress + 1 : c.progress
+        ),
       }));
     },
-    [pushPopup]
+    [pushPopup, showTitle]
   );
 
   const handleConsumeDried = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      driedQueue: Math.max(0, prev.driedQueue - 1),
-    }));
-  }, []);
+    if (showTitle || stateRef.current.isBankrupt || isStageBlocked('maydalash')) return;
+    setState((prev) => ({ ...prev, driedQueue: Math.max(0, prev.driedQueue - 1) }));
+  }, [showTitle]);
 
   const handleDuplicateStored = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      duplicateCount: prev.duplicateCount + 1,
-    }));
-  }, []);
+    if (showTitle || stateRef.current.isBankrupt || isStageBlocked('maydalash')) return;
+    setState((prev) => ({ ...prev, duplicateCount: prev.duplicateCount + 1 }));
+  }, [showTitle]);
 
   const handleCrusherCrunch = useCallback(() => {
-    geoAudio.playCrusherCrunch();
-  }, []);
+    if (!showTitle) geoAudio.playCrusherCrunch();
+  }, [showTitle]);
 
   const handleRiffleSplit = useCallback(() => {
-    geoAudio.playSplitTick();
-  }, []);
+    if (!showTitle) geoAudio.playSplitTick();
+  }, [showTitle]);
 
   const handlePouchDelivered = useCallback(
     (screenX: number, screenY: number) => {
+      if (showTitle || stateRef.current.isBankrupt || isStageBlocked('maydalash')) return;
       const curr = stateRef.current;
-      const payout = getPouchPayout(
-        curr.upgrades.pulverizer,
-        curr.upgrades.crusher,
-        curr.activeMine,
-        curr.richGoldBonus
+      const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
+      const payout = Math.round(
+        getPouchPayout(
+          curr.upgrades.pulverizer,
+          curr.upgrades.crusher,
+          curr.activeMine,
+          curr.richGoldBonus
+        ) * bonusMult
       );
       geoAudio.playCashDing();
       pushPopup(`+$${payout}`, screenX, screenY, 'cash');
@@ -774,49 +1027,64 @@ export function App() {
         ...prev,
         cash: prev.cash + payout,
         totalEarned: prev.totalEarned + payout,
+        shiftRevenue: prev.shiftRevenue + payout,
         pulverizedCount: prev.pulverizedCount + 1,
         labQueue: prev.labQueue + 1,
       }));
     },
-    [pushPopup]
+    [pushPopup, showTitle]
   );
 
   const handleConsumeLabQueue = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      labQueue: Math.max(0, prev.labQueue - 1),
-    }));
-  }, []);
+    if (showTitle || stateRef.current.isBankrupt || isStageBlocked('lab')) return;
+    setState((prev) => ({ ...prev, labQueue: Math.max(0, prev.labQueue - 1) }));
+  }, [showTitle]);
 
   const handleSpectrometerScan = useCallback(() => {
-    geoAudio.playSpectrometerScan();
-  }, []);
+    if (!showTitle) geoAudio.playSpectrometerScan();
+  }, [showTitle]);
 
   const handleAssayCompleted = useCallback(
     (screenX: number, screenY: number) => {
+      if (showTitle || stateRef.current.isBankrupt || isStageBlocked('lab')) return;
       const curr = stateRef.current;
+      const variableCost = getLabBatchVariableCost(curr);
+      const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
       const report = generateAssayReport(
         assayIdRef.current++,
         curr.analyzerLevel,
         curr.qaqcLevel,
         curr.activeMine,
-        curr.richGoldBonus
+        curr.richGoldBonus,
+        variableCost,
+        bonusMult
       );
+      const netDelta = report.payout - variableCost;
       geoAudio.playCashDing();
       setLastAssay(report);
-      pushPopup(`+$${report.payout}`, screenX, screenY, 'assay');
+      pushPopup(`+$${report.payout} (−$${variableCost})`, screenX, screenY, 'assay');
       setState((prev) => ({
         ...prev,
-        cash: prev.cash + report.payout,
+        cash: prev.cash + netDelta,
         totalEarned: prev.totalEarned + report.payout,
+        shiftRevenue: prev.shiftRevenue + report.payout,
+        shiftVariableCosts: prev.shiftVariableCosts + variableCost,
         analyzedCount: prev.analyzedCount + 1,
         reputation: prev.reputation + 1,
+        contracts: updateContractProgress(prev.contracts, (c) => {
+          if (c.kind === 'analyze_batches') return c.progress + 1;
+          if (c.kind === 'high_accuracy' && report.accuracyPct >= (c.minAccuracy ?? 94.0)) {
+            return c.target;
+          }
+          return c.progress;
+        }),
       }));
     },
-    [pushPopup]
+    [pushPopup, showTitle]
   );
 
   const isOutdoorScene = state.activeStage === 'xarita' || state.activeStage === 'kon';
+  const claimableContracts = state.contracts.filter((c) => c.progress >= c.target).length;
 
   return (
     <main
@@ -824,7 +1092,7 @@ export function App() {
         isOutdoorScene ? 'bg-[#7ec4ef]' : 'bg-[#3b434f]'
       }`}
     >
-      {/* Active 3D Scene */}
+      {/* Active 3D Scene (Runs live even behind translucent Title Screen!) */}
       {state.activeStage === 'xarita' ? (
         <XaritaScene
           rigCount={state.rigCount}
@@ -903,133 +1171,224 @@ export function App() {
       )}
 
       {/* Floating Cash / Arbitraj / Assay Popups */}
-      <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
-        {popups.map((popup) => (
-          <div
-            key={popup.id}
-            className={`floating-cash font-mono-num fixed whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-extrabold shadow-lg backdrop-blur-sm ${
-              popup.accent === 'arbitration'
-                ? 'border border-amber-200 bg-amber-600/90 text-amber-50'
-                : popup.accent === 'assay'
-                  ? 'border border-emerald-300/75 bg-[#0c2420]/90 text-emerald-300'
-                  : 'border border-amber-300/60 bg-[#1a140d]/85 text-amber-300'
-            }`}
-            style={{
-              left: `${popup.screenX}px`,
-              top: `${popup.screenY}px`,
+      {!showTitle && (
+        <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
+          {popups.map((popup) => (
+            <div
+              key={popup.id}
+              className={`floating-cash font-mono-num fixed whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-extrabold shadow-lg backdrop-blur-sm ${
+                popup.accent === 'arbitration'
+                  ? 'border border-amber-200 bg-amber-600/90 text-amber-50'
+                  : popup.accent === 'assay'
+                    ? 'border border-emerald-300/75 bg-[#0c2420]/90 text-emerald-300'
+                    : 'border border-amber-300/60 bg-[#1a140d]/85 text-amber-300'
+              }`}
+              style={{
+                left: `${popup.screenX}px`,
+                top: `${popup.screenY}px`,
+              }}
+            >
+              {popup.text}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Active HUD & Controls (hidden cleanly behind Title Screen until started) */}
+      {!showTitle && (
+        <>
+          <TopHud
+            activeStage={state.activeStage}
+            cash={state.cash}
+            rawCoreQueue={state.rawCoreQueue}
+            halfCoresStored={state.halfCoresStored}
+            driedCount={state.driedCount}
+            duplicateCount={state.duplicateCount}
+            pulverizedCount={state.pulverizedCount}
+            analyzedCount={state.analyzedCount}
+            reputation={state.reputation}
+            rigCount={state.rigCount}
+            truckCount={state.truckCount}
+            pendingLogistics={state.pendingLogistics}
+            activeMine={state.activeMine}
+            shiftDay={state.shiftDay}
+            shiftElapsed={state.shiftElapsed}
+            creditAtRisk={state.credit.isAtRisk}
+            muted={state.muted}
+            onToggleMute={handleToggleMute}
+            onOpenFinance={() => {
+              geoAudio.playClick();
+              setFinanceOpen(true);
             }}
-          >
-            {popup.text}
+          />
+
+          <RoomSwitcher
+            activeStage={state.activeStage}
+            rawCoreQueue={state.rawCoreQueue}
+            driedQueue={state.driedQueue}
+            labQueue={state.labQueue}
+            arbitrationPending={state.arbitrationPending}
+            explorationReady={state.explorationState.status === 'discovered'}
+            onSelectStage={handleSelectStage}
+          />
+
+          <EventOverlays
+            activeStage={state.activeStage}
+            activeEvent={activeEvent}
+            mechanicCount={state.mechanicCount}
+            shiftToast={shiftToast}
+            onRepairBreakdown={handleRepairBreakdown}
+            onRestorePower={handleRestorePower}
+            onJumpToOmbor={handleJumpToOmborEvent}
+            onDismissShiftToast={() => setShiftToast(null)}
+          />
+
+          {/* Subtle Active Boost / Mini-Game Bonus Indicator */}
+          {(state.boostRemaining > 0 || state.bonusRewardRemaining > 0) && !activeEvent && !shiftToast && (
+            <div
+              className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center ${
+                state.activeStage === 'kon' ? 'top-[142px] sm:top-[158px]' : 'top-[104px] sm:top-[116px]'
+              }`}
+            >
+              <div className="hud-btn-boost-active font-mono-num rounded-full px-3 py-0.5 text-[10.5px] font-bold tracking-wide text-amber-50">
+                {state.boostRemaining > 0 ? `2× TEZLIK ${state.boostRemaining.toFixed(0)}s` : ''}
+                {state.boostRemaining > 0 && state.bonusRewardRemaining > 0 ? ' · ' : ''}
+                {state.bonusRewardRemaining > 0 ? `+25% BONUS ${state.bonusRewardRemaining.toFixed(0)}s` : ''}
+              </div>
+            </div>
+          )}
+
+          {/* Lab Verified Assay Ticker Pill (positioned cleanly above Shartnoma/Mini-o‘yin bar) */}
+          {state.activeStage === 'lab' && lastAssay && (
+            <div className="pointer-events-none fixed inset-x-0 bottom-[112px] z-20 flex justify-center px-3 sm:bottom-[124px]">
+              <div
+                id="lab-assay-readout"
+                className="hud-glass font-mono-num flex items-center gap-2 rounded-full px-3 py-1 text-[10px] font-bold tracking-tight text-emerald-100 sm:text-[11px]"
+              >
+                <span className="text-amber-300">Au {lastAssay.auGpt} g/t</span>
+                <span className="text-amber-100/35">·</span>
+                <span className="text-orange-300">Cu {lastAssay.cuPct}%</span>
+                <span className="text-amber-100/35">·</span>
+                <span className="text-sky-300">Fe {lastAssay.fePct}%</span>
+                <span className="text-amber-100/35">·</span>
+                <span className="text-emerald-300">{lastAssay.accuracyPct}%</span>
+              </div>
+            </div>
+          )}
+
+          {/* Compact Non-Overlapping Utility Pills: Shartnoma + Optional Mini-o‘yin */}
+          <div className="pointer-events-none fixed inset-x-0 bottom-[80px] z-20 flex justify-center px-3 sm:bottom-[90px]">
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                id="btn-open-contracts"
+                type="button"
+                onClick={() => {
+                  geoAudio.playClick();
+                  setContractsOpen(true);
+                }}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:text-xs ${
+                  claimableContracts > 0
+                    ? 'hud-btn-arbitration text-amber-50'
+                    : 'hud-glass text-amber-100 hover:border-amber-300/75'
+                }`}
+              >
+                <span>📋 Shartnoma</span>
+                {claimableContracts > 0 && (
+                  <span className="font-mono-num inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[9.5px] font-extrabold text-white">
+                    {claimableContracts}
+                  </span>
+                )}
+              </button>
+
+              <button
+                id="btn-open-minigame"
+                type="button"
+                onClick={() => {
+                  geoAudio.playClick();
+                  setMiniGameOpen(true);
+                }}
+                className="hud-glass flex items-center gap-1.5 rounded-full px-3 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:text-xs"
+              >
+                <span>🎮 Mini-o‘yin</span>
+                {state.bonusRewardRemaining > 0 && (
+                  <span className="font-mono-num text-[9.5px] text-amber-300">
+                    +25%
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
-        ))}
-      </div>
 
-      {/* Slim Top HUD */}
-      <TopHud
-        activeStage={state.activeStage}
-        cash={state.cash}
-        rawCoreQueue={state.rawCoreQueue}
-        halfCoresStored={state.halfCoresStored}
-        driedCount={state.driedCount}
-        duplicateCount={state.duplicateCount}
-        pulverizedCount={state.pulverizedCount}
-        analyzedCount={state.analyzedCount}
-        reputation={state.reputation}
-        rigCount={state.rigCount}
-        truckCount={state.truckCount}
-        pendingLogistics={state.pendingLogistics}
-        activeMine={state.activeMine}
-        muted={state.muted}
-        onToggleMute={handleToggleMute}
-      />
-
-      {/* Slim 6-Tab Room Switcher Bar */}
-      <RoomSwitcher
-        activeStage={state.activeStage}
-        rawCoreQueue={state.rawCoreQueue}
-        driedQueue={state.driedQueue}
-        labQueue={state.labQueue}
-        arbitrationPending={state.arbitrationPending}
-        explorationReady={state.explorationState.status === 'discovered'}
-        onSelectStage={handleSelectStage}
-      />
-
-      {/* Subtle Active Boost Indicator (offset cleanly below Kon mine pill when in Kon) */}
-      {state.boostRemaining > 0 && (
-        <div
-          className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center ${
-            state.activeStage === 'kon' ? 'top-[142px] sm:top-[158px]' : 'top-[104px] sm:top-[116px]'
-          }`}
-        >
-          <div className="hud-btn-boost-active font-mono-num rounded-full px-3 py-0.5 text-[11px] font-bold tracking-wide text-amber-50">
-            2× TEZLIK · {state.boostRemaining.toFixed(1)}s
-          </div>
-        </div>
+          <BottomBar
+            activeStage={state.activeStage}
+            cash={state.cash}
+            sawLevel={state.upgrades.saw}
+            ovenLevel={state.upgrades.oven}
+            workerCount={state.upgrades.workers}
+            crusherLevel={state.upgrades.crusher}
+            pulverizerLevel={state.upgrades.pulverizer}
+            maydalashWorkerCount={state.upgrades.maydalashWorkers}
+            shelfLevel={state.shelfLevel}
+            omborWorkerCount={state.upgrades.omborWorkers}
+            arbitrationPending={state.arbitrationPending}
+            arbitrationCooldown={state.arbitrationCooldown}
+            qaqcLevel={state.qaqcLevel}
+            analyzerLevel={state.analyzerLevel}
+            labWorkerCount={state.upgrades.labWorkers}
+            rigCount={state.rigCount}
+            markingLevel={state.markingLevel}
+            konWorkerCount={state.upgrades.konWorkers}
+            truckCount={state.truckCount}
+            explorationState={state.explorationState}
+            boostRemaining={state.boostRemaining}
+            onActivateBoost={handleActivateBoost}
+            onUpgradeSaw={handleUpgradeSaw}
+            onUpgradeOven={handleUpgradeOven}
+            onAddWorker={handleAddWorker}
+            onUpgradeCrusher={handleUpgradeCrusher}
+            onUpgradePulverizer={handleUpgradePulverizer}
+            onAddMaydalashWorker={handleAddMaydalashWorker}
+            onUpgradeShelf={handleUpgradeShelf}
+            onTriggerArbitration={() => handleRunArbitration()}
+            onAddOmborWorker={handleAddOmborWorker}
+            onUpgradeQaqc={handleUpgradeQaqc}
+            onUpgradeAnalyzer={handleUpgradeAnalyzer}
+            onAddLabWorker={handleAddLabWorker}
+            onBuyRig={handleBuyRig}
+            onUpgradeMarking={handleUpgradeMarking}
+            onAddKonWorker={handleAddKonWorker}
+            onBuyTruck={handleBuyTruck}
+            onOpenRazvedka={() => setRazvedkaOpen(true)}
+            onGoToOmbor={() => handleSelectStage('ombor')}
+          />
+        </>
       )}
 
-      {/* Lab Verified Assay Ticker Pill */}
-      {state.activeStage === 'lab' && lastAssay && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[82px] z-20 flex justify-center px-3 sm:bottom-[92px]">
-          <div
-            id="lab-assay-readout"
-            className="hud-glass font-mono-num flex items-center gap-2 rounded-full px-3 py-1 text-[10px] font-bold tracking-tight text-emerald-100 sm:text-[11px]"
-          >
-            <span className="text-amber-300">Au {lastAssay.auGpt} g/t</span>
-            <span className="text-amber-100/35">·</span>
-            <span className="text-orange-300">Cu {lastAssay.cuPct}%</span>
-            <span className="text-amber-100/35">·</span>
-            <span className="text-sky-300">Fe {lastAssay.fePct}%</span>
-            <span className="text-amber-100/35">·</span>
-            <span className="text-emerald-300">{lastAssay.accuracyPct}%</span>
-          </div>
-        </div>
-      )}
-
-      {/* Context-Aware Bottom Action Bar */}
-      <BottomBar
-        activeStage={state.activeStage}
-        cash={state.cash}
-        sawLevel={state.upgrades.saw}
-        ovenLevel={state.upgrades.oven}
-        workerCount={state.upgrades.workers}
-        crusherLevel={state.upgrades.crusher}
-        pulverizerLevel={state.upgrades.pulverizer}
-        maydalashWorkerCount={state.upgrades.maydalashWorkers}
-        shelfLevel={state.shelfLevel}
-        omborWorkerCount={state.upgrades.omborWorkers}
-        arbitrationPending={state.arbitrationPending}
-        arbitrationCooldown={state.arbitrationCooldown}
-        qaqcLevel={state.qaqcLevel}
-        analyzerLevel={state.analyzerLevel}
-        labWorkerCount={state.upgrades.labWorkers}
-        rigCount={state.rigCount}
-        markingLevel={state.markingLevel}
-        konWorkerCount={state.upgrades.konWorkers}
-        truckCount={state.truckCount}
-        explorationState={state.explorationState}
-        boostRemaining={state.boostRemaining}
-        onActivateBoost={handleActivateBoost}
-        onUpgradeSaw={handleUpgradeSaw}
-        onUpgradeOven={handleUpgradeOven}
-        onAddWorker={handleAddWorker}
-        onUpgradeCrusher={handleUpgradeCrusher}
-        onUpgradePulverizer={handleUpgradePulverizer}
-        onAddMaydalashWorker={handleAddMaydalashWorker}
-        onUpgradeShelf={handleUpgradeShelf}
-        onTriggerArbitration={() => handleRunArbitration()}
-        onAddOmborWorker={handleAddOmborWorker}
-        onUpgradeQaqc={handleUpgradeQaqc}
-        onUpgradeAnalyzer={handleUpgradeAnalyzer}
-        onAddLabWorker={handleAddLabWorker}
-        onBuyRig={handleBuyRig}
-        onUpgradeMarking={handleUpgradeMarking}
-        onAddKonWorker={handleAddKonWorker}
-        onBuyTruck={handleBuyTruck}
-        onOpenRazvedka={() => setRazvedkaOpen(true)}
-        onGoToOmbor={() => handleSelectStage('ombor')}
+      {/* Modals */}
+      <FinanceModal
+        open={financeOpen}
+        state={state}
+        onClose={() => setFinanceOpen(false)}
+        onTakeLoan={handleTakeLoan}
+        onRepayLoan={handleRepayLoan}
+        onHireMechanic={handleHireMechanic}
       />
 
-      {/* Interactive Geological Razvedka Modal */}
+      <ContractsDrawer
+        open={contractsOpen}
+        contracts={state.contracts}
+        contractsCompleted={state.contractsCompleted}
+        onClose={() => setContractsOpen(false)}
+        onClaimContract={handleClaimContract}
+      />
+
+      <MiniGameModal
+        open={miniGameOpen}
+        activeStage={state.activeStage}
+        onClose={() => setMiniGameOpen(false)}
+        onWinBoost={handleMiniGameWin}
+      />
+
       <RazvedkaModal
         open={razvedkaOpen}
         cash={state.cash}
@@ -1042,6 +1401,26 @@ export function App() {
         onClaimLicense={handleClaimLicense}
         onResetSurvey={handleResetSurvey}
       />
+
+      <BankruptcyModal
+        open={state.isBankrupt}
+        shiftDay={state.shiftDay}
+        totalEarned={state.totalEarned}
+        analyzedCount={state.analyzedCount}
+        debt={state.credit.debt}
+        onRestart={handleStartNewGame}
+      />
+
+      {/* Translucent Title Screen Overlay over live animated 3D scene */}
+      {showTitle && (
+        <TitleScreen
+          hasSave={hadExistingSave}
+          savedCash={state.cash}
+          savedShiftDay={state.shiftDay}
+          onStartNew={handleStartNewGame}
+          onContinue={handleContinueGame}
+        />
+      )}
     </main>
   );
 }

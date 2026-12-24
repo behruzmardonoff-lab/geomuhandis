@@ -28,7 +28,7 @@ export interface FloatingPopup {
   text: string;
   screenX: number;
   screenY: number;
-  accent?: 'cash' | 'archive' | 'upgrade' | 'arbitration' | 'assay';
+  accent?: 'cash' | 'archive' | 'upgrade' | 'arbitration' | 'assay' | 'expense';
 }
 
 export interface AssayReport {
@@ -38,6 +38,56 @@ export interface AssayReport {
   fePct: string;
   accuracyPct: number;
   payout: number;
+  variableCost: number;
+}
+
+export type RandomEventKind =
+  | 'breakdown'
+  | 'power_outage'
+  | 'dust_storm'
+  | 'arbitration_alert';
+
+export interface ActiveRandomEvent {
+  id: number;
+  kind: RandomEventKind;
+  targetStage: StageId;
+  title: string;
+  description: string;
+  remainingSeconds: number;
+  autoRepairSeconds: number;
+}
+
+export type ContractKind =
+  | 'analyze_batches'
+  | 'high_accuracy'
+  | 'pass_arbitration'
+  | 'discover_mine'
+  | 'dry_crates';
+
+export interface ContractItem {
+  id: string;
+  kind: ContractKind;
+  title: string;
+  target: number;
+  progress: number;
+  rewardCash: number;
+  rewardRep: number;
+  minAccuracy?: number;
+  claimed: boolean;
+}
+
+export interface ShiftSummaryReport {
+  shiftDay: number;
+  revenue: number;
+  variableCosts: number;
+  salaries: number;
+  electricity: number;
+  maintenance: number;
+  loanInterest: number;
+  totalExpenses: number;
+  netProfit: number;
+  endingDebt: number;
+  warningActive: boolean;
 }
 
 export interface UpgradeLevels {
@@ -57,6 +107,7 @@ export interface CreditState {
   interestRate: number;
   daysUntilDue: number;
   isAtRisk: boolean;
+  warningShifts: number;
 }
 
 export interface GameState {
@@ -81,20 +132,31 @@ export interface GameState {
   rigCount: number;
   markingLevel: number;
   truckCount: number;
+  mechanicCount: number;
   pendingLogistics: number;
   activeMine: MineType;
   unlockedMines: MineType[];
   richGoldBonus: number;
   explorationState: ExplorationState;
   arbitrationPending: boolean;
-  arbitrationCooldown: number; // seconds until next arbitration audit is ready
+  arbitrationCooldown: number;
+  arbitrationCompletedCount: number;
   rawCoresDelivered: number;
   upgrades: UpgradeLevels;
   boostRemaining: number; // seconds remaining for 2x Tezlik boost
-  boostCooldown: number; // seconds remaining before next free boost (or 0)
+  bonusRewardRemaining: number; // seconds remaining for +25% mini-game payout bonus
+  boostCooldown: number;
+  shiftDay: number;
+  shiftElapsed: number; // 0..60s
+  shiftRevenue: number;
+  shiftVariableCosts: number;
+  lastShiftSummary: ShiftSummaryReport | null;
+  contracts: ContractItem[];
+  contractsCompleted: number;
+  isBankrupt: boolean;
   muted: boolean;
   credit: CreditState;
-  rockHardness: number; // escalating resistance multiplier (starts 1.0)
+  rockHardness: number;
   savedAt: number;
 }
 

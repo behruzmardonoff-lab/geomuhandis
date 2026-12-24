@@ -1,3 +1,4 @@
+import { createInitialContracts } from './economy';
 import type {
   AssayReport,
   ExplorationOutcome,
@@ -136,7 +137,7 @@ export function createInitialExplorationState(): ExplorationState {
 
 export function createInitialState(): GameState {
   return {
-    version: 4,
+    version: 5,
     companyName: 'GeoMuhandis',
     storyNote:
       'Bankrot bo‘lgan geologik partiya qo‘lingizda. $2,500 boshlang‘ich sarmoya bilan 9 bosqichli majmuani tiklang.',
@@ -158,6 +159,7 @@ export function createInitialState(): GameState {
     rigCount: 1,
     markingLevel: 1,
     truckCount: 1,
+    mechanicCount: 0,
     pendingLogistics: 4,
     activeMine: 'oltin',
     unlockedMines: ['oltin'],
@@ -165,6 +167,7 @@ export function createInitialState(): GameState {
     explorationState: createInitialExplorationState(),
     arbitrationPending: true,
     arbitrationCooldown: 0,
+    arbitrationCompletedCount: 0,
     rawCoresDelivered: 0,
     upgrades: {
       saw: 1,
@@ -178,13 +181,23 @@ export function createInitialState(): GameState {
       konWorkers: 2,
     },
     boostRemaining: 0,
+    bonusRewardRemaining: 0,
     boostCooldown: 0,
+    shiftDay: 1,
+    shiftElapsed: 0,
+    shiftRevenue: 0,
+    shiftVariableCosts: 0,
+    lastShiftSummary: null,
+    contracts: createInitialContracts(),
+    contractsCompleted: 0,
+    isBankrupt: false,
     muted: false,
     credit: {
       debt: 0,
       interestRate: 0.08,
       daysUntilDue: 30,
       isAtRisk: false,
+      warningShifts: 0,
     },
     rockHardness: 1.0,
     savedAt: Date.now(),
@@ -309,7 +322,9 @@ export function generateAssayReport(
   analyzerLevel: number,
   qaqcLevel: number,
   activeMine: MineType = 'oltin',
-  richGoldBonus = 0
+  richGoldBonus = 0,
+  variableCost = 14,
+  bonusMult = 1.0
 ): AssayReport {
   const mult = getMinePayoutMultiplier(activeMine, richGoldBonus);
   const auVal = ((1.6 + Math.random() * 4.2 + (analyzerLevel - 1) * 0.25) * (activeMine === 'oltin' ? mult : 0.7)).toFixed(2);
@@ -321,7 +336,8 @@ export function generateAssayReport(
     cuPct: cuVal,
     fePct: feVal,
     accuracyPct: getQaqcAccuracy(qaqcLevel),
-    payout: getAssayPayout(analyzerLevel, qaqcLevel, activeMine, richGoldBonus),
+    payout: Math.round(getAssayPayout(analyzerLevel, qaqcLevel, activeMine, richGoldBonus) * bonusMult),
+    variableCost,
   };
 }
 
@@ -496,6 +512,10 @@ export function loadGameState(): GameState {
         typeof parsed.truckCount === 'number' && Number.isFinite(parsed.truckCount)
           ? Math.max(1, Math.floor(parsed.truckCount))
           : fallback.truckCount,
+      mechanicCount:
+        typeof parsed.mechanicCount === 'number' && Number.isFinite(parsed.mechanicCount)
+          ? Math.max(0, Math.min(5, Math.floor(parsed.mechanicCount)))
+          : fallback.mechanicCount,
       pendingLogistics:
         typeof parsed.pendingLogistics === 'number' && Number.isFinite(parsed.pendingLogistics)
           ? Math.max(0, Math.floor(parsed.pendingLogistics))
@@ -515,6 +535,10 @@ export function loadGameState(): GameState {
         typeof parsed.arbitrationCooldown === 'number' && Number.isFinite(parsed.arbitrationCooldown)
           ? Math.max(0, parsed.arbitrationCooldown)
           : fallback.arbitrationCooldown,
+      arbitrationCompletedCount:
+        typeof parsed.arbitrationCompletedCount === 'number' && Number.isFinite(parsed.arbitrationCompletedCount)
+          ? Math.max(0, Math.floor(parsed.arbitrationCompletedCount))
+          : 0,
       rawCoresDelivered:
         typeof parsed.rawCoresDelivered === 'number' && Number.isFinite(parsed.rawCoresDelivered)
           ? Math.max(0, Math.floor(parsed.rawCoresDelivered))
@@ -546,11 +570,42 @@ export function loadGameState(): GameState {
         ),
       },
       boostRemaining: 0,
+      bonusRewardRemaining: 0,
       boostCooldown: 0,
+      shiftDay:
+        typeof parsed.shiftDay === 'number' && Number.isFinite(parsed.shiftDay)
+          ? Math.max(1, Math.floor(parsed.shiftDay))
+          : fallback.shiftDay,
+      shiftElapsed:
+        typeof parsed.shiftElapsed === 'number' && Number.isFinite(parsed.shiftElapsed)
+          ? Math.max(0, Math.min(59, parsed.shiftElapsed))
+          : 0,
+      shiftRevenue:
+        typeof parsed.shiftRevenue === 'number' && Number.isFinite(parsed.shiftRevenue)
+          ? Math.max(0, parsed.shiftRevenue)
+          : 0,
+      shiftVariableCosts:
+        typeof parsed.shiftVariableCosts === 'number' && Number.isFinite(parsed.shiftVariableCosts)
+          ? Math.max(0, parsed.shiftVariableCosts)
+          : 0,
+      lastShiftSummary: parsed.lastShiftSummary ?? null,
+      contracts:
+        Array.isArray(parsed.contracts) && parsed.contracts.length > 0
+          ? parsed.contracts
+          : fallback.contracts,
+      contractsCompleted:
+        typeof parsed.contractsCompleted === 'number' && Number.isFinite(parsed.contractsCompleted)
+          ? Math.max(0, Math.floor(parsed.contractsCompleted))
+          : 0,
+      isBankrupt: Boolean(parsed.isBankrupt),
       muted: Boolean(parsed.muted),
       credit: {
         ...fallback.credit,
         ...(parsed.credit ?? {}),
+        warningShifts:
+          typeof parsed.credit?.warningShifts === 'number' && Number.isFinite(parsed.credit.warningShifts)
+            ? Math.max(0, Math.floor(parsed.credit.warningShifts))
+            : 0,
       },
       rockHardness:
         typeof parsed.rockHardness === 'number' && parsed.rockHardness >= 1
@@ -559,6 +614,21 @@ export function loadGameState(): GameState {
     };
   } catch {
     return fallback;
+  }
+}
+
+export function hasSavedProgress(): boolean {
+  try {
+    const raw = window.localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    return Boolean(
+      parsed &&
+        typeof parsed === 'object' &&
+        ((parsed.totalEarned ?? 0) > 0 || (parsed.shiftDay ?? 1) > 1 || (parsed.driedCount ?? 0) > 0)
+    );
+  } catch {
+    return false;
   }
 }
 
