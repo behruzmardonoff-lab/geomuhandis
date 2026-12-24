@@ -10,7 +10,16 @@ export interface FloatingPopup {
   text: string;
   screenX: number;
   screenY: number;
-  accent?: 'cash' | 'archive' | 'upgrade';
+  accent?: 'cash' | 'archive' | 'upgrade' | 'arbitration' | 'assay';
+}
+
+export interface AssayReport {
+  id: number;
+  auGpt: string;
+  cuPct: string;
+  fePct: string;
+  accuracyPct: number;
+  payout: number;
 }
 
 export interface UpgradeLevels {
@@ -20,6 +29,8 @@ export interface UpgradeLevels {
   crusher: number;
   pulverizer: number;
   maydalashWorkers: number;
+  omborWorkers: number;
+  labWorkers: number;
 }
 
 export interface CreditState {
@@ -41,6 +52,14 @@ export interface GameState {
   driedQueue: number;
   duplicateCount: number;
   pulverizedCount: number;
+  labQueue: number;
+  analyzedCount: number;
+  reputation: number;
+  shelfLevel: number;
+  qaqcLevel: number;
+  analyzerLevel: number;
+  arbitrationPending: boolean;
+  arbitrationCooldown: number; // seconds until next arbitration audit is ready
   rawCoresDelivered: number;
   upgrades: UpgradeLevels;
   boostRemaining: number; // seconds remaining for 2x Tezlik boost
@@ -57,5 +76,8 @@ export interface SceneMetricsSnapshot {
   driedQueue: number;
   duplicateCount: number;
   pulverizedCount: number;
+  labQueue: number;
+  analyzedCount: number;
+  reputation: number;
   cash: number;
 }

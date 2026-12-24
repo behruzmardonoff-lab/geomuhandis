@@ -8,9 +8,19 @@ interface TopHudProps {
   driedCount: number;
   duplicateCount: number;
   pulverizedCount: number;
+  analyzedCount: number;
+  reputation: number;
   muted: boolean;
   onToggleMute: () => void;
 }
+
+const ROOM_SUBTITLE: Record<StageId, string> = {
+  kon: 'Kon maydoni',
+  kesish: 'Kesish sexi',
+  ombor: 'Markaziy ombor',
+  maydalash: 'Maydalash sexi',
+  lab: 'Laboratoriya',
+};
 
 export function TopHud({
   activeStage,
@@ -19,11 +29,11 @@ export function TopHud({
   driedCount,
   duplicateCount,
   pulverizedCount,
+  analyzedCount,
+  reputation,
   muted,
   onToggleMute,
 }: TopHudProps) {
-  const isMaydalash = activeStage === 'maydalash';
-
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex justify-center px-2.5 pt-2.5 sm:px-4 sm:pt-3">
       <div className="hud-glass pointer-events-auto flex w-full max-w-xl items-center justify-between gap-1.5 rounded-2xl px-2.5 py-1.5 sm:gap-3 sm:px-4 sm:py-2">
@@ -40,12 +50,12 @@ export function TopHud({
               GeoMuhandis
             </h1>
             <p className="truncate text-[9px] font-medium text-amber-200/65 sm:text-[10px]">
-              {isMaydalash ? 'Maydalash sexi' : 'Kesish sexi'}
+              {ROOM_SUBTITLE[activeStage]}
             </p>
           </div>
         </div>
 
-        {/* Core Counters */}
+        {/* Room-Aware Counters */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-3.5">
           {/* Cash */}
           <div className="flex flex-col items-end leading-tight">
@@ -59,9 +69,8 @@ export function TopHud({
 
           <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
 
-          {isMaydalash ? (
+          {activeStage === 'maydalash' ? (
             <>
-              {/* Dublikatlar */}
               <div className="flex flex-col items-end leading-tight">
                 <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-sky-200 sm:text-sm">
                   {duplicateCount}
@@ -73,7 +82,6 @@ export function TopHud({
 
               <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
 
-              {/* Kukun (0.074 mm) */}
               <div className="flex flex-col items-end leading-tight">
                 <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-teal-300 sm:text-sm">
                   {pulverizedCount}
@@ -83,9 +91,52 @@ export function TopHud({
                 </span>
               </div>
             </>
+          ) : activeStage === 'ombor' ? (
+            <>
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-sky-200 sm:text-sm">
+                  {halfCoresStored + duplicateCount}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Arxiv
+                </span>
+              </div>
+
+              <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
+
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-amber-200 sm:text-sm">
+                  {reputation}★
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Obro‘
+                </span>
+              </div>
+            </>
+          ) : activeStage === 'lab' ? (
+            <>
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-emerald-300 sm:text-sm">
+                  {analyzedCount}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Tahlil
+                </span>
+              </div>
+
+              <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
+
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-amber-200 sm:text-sm">
+                  {reputation}★
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Obro‘
+                </span>
+              </div>
+            </>
           ) : (
             <>
-              {/* 1/2 Omborda */}
               <div className="flex flex-col items-end leading-tight">
                 <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-sky-200 sm:text-sm">
                   {halfCoresStored}
@@ -97,7 +148,6 @@ export function TopHud({
 
               <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
 
-              {/* Quritilgan */}
               <div className="flex flex-col items-end leading-tight">
                 <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-orange-300 sm:text-sm">
                   {driedCount}
