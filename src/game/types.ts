@@ -17,6 +17,9 @@ export interface UpgradeLevels {
   saw: number;
   oven: number;
   workers: number;
+  crusher: number;
+  pulverizer: number;
+  maydalashWorkers: number;
 }
 
 export interface CreditState {
@@ -35,6 +38,9 @@ export interface GameState {
   totalEarned: number;
   halfCoresStored: number;
   driedCount: number;
+  driedQueue: number;
+  duplicateCount: number;
+  pulverizedCount: number;
   rawCoresDelivered: number;
   upgrades: UpgradeLevels;
   boostRemaining: number; // seconds remaining for 2x Tezlik boost
@@ -48,5 +54,8 @@ export interface GameState {
 export interface SceneMetricsSnapshot {
   halfCoresStored: number;
   driedCount: number;
+  driedQueue: number;
+  duplicateCount: number;
+  pulverizedCount: number;
   cash: number;
 }

@@ -1,20 +1,29 @@
 import { formatMoney } from '../game/state';
+import type { StageId } from '../game/types';
 
 interface TopHudProps {
+  activeStage: StageId;
   cash: number;
   halfCoresStored: number;
   driedCount: number;
+  duplicateCount: number;
+  pulverizedCount: number;
   muted: boolean;
   onToggleMute: () => void;
 }
 
 export function TopHud({
+  activeStage,
   cash,
   halfCoresStored,
   driedCount,
+  duplicateCount,
+  pulverizedCount,
   muted,
   onToggleMute,
 }: TopHudProps) {
+  const isMaydalash = activeStage === 'maydalash';
+
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex justify-center px-2.5 pt-2.5 sm:px-4 sm:pt-3">
       <div className="hud-glass pointer-events-auto flex w-full max-w-xl items-center justify-between gap-1.5 rounded-2xl px-2.5 py-1.5 sm:gap-3 sm:px-4 sm:py-2">
@@ -31,7 +40,7 @@ export function TopHud({
               GeoMuhandis
             </h1>
             <p className="truncate text-[9px] font-medium text-amber-200/65 sm:text-[10px]">
-              Kesish sexi
+              {isMaydalash ? 'Maydalash sexi' : 'Kesish sexi'}
             </p>
           </div>
         </div>
@@ -50,27 +59,55 @@ export function TopHud({
 
           <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
 
-          {/* 1/2 Omborda */}
-          <div className="flex flex-col items-end leading-tight">
-            <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-sky-200 sm:text-sm">
-              {halfCoresStored}
-            </span>
-            <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
-              1/2 Ombor
-            </span>
-          </div>
+          {isMaydalash ? (
+            <>
+              {/* Dublikatlar */}
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-sky-200 sm:text-sm">
+                  {duplicateCount}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Dublikat
+                </span>
+              </div>
 
-          <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
+              <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
 
-          {/* Quritilgan */}
-          <div className="flex flex-col items-end leading-tight">
-            <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-orange-300 sm:text-sm">
-              {driedCount}
-            </span>
-            <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
-              Quritilgan
-            </span>
-          </div>
+              {/* Kukun (0.074 mm) */}
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-teal-300 sm:text-sm">
+                  {pulverizedCount}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Kukun
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* 1/2 Omborda */}
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-sky-200 sm:text-sm">
+                  {halfCoresStored}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  1/2 Ombor
+                </span>
+              </div>
+
+              <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
+
+              {/* Quritilgan */}
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-orange-300 sm:text-sm">
+                  {driedCount}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Quritilgan
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Mute Toggle */}
