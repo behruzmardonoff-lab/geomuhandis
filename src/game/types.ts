@@ -1,9 +1,27 @@
 export type StageId =
+  | 'xarita'
   | 'kon'
   | 'kesish'
   | 'ombor'
   | 'maydalash'
   | 'lab';
+
+export type MineType = 'oltin' | 'mis' | 'temir';
+
+export type ExplorationSectorId = 'shimol' | 'tog' | 'vodi';
+
+export type ExplorationOutcome = 'none' | 'dry' | 'mis' | 'temir' | 'rich_gold';
+
+export interface ExplorationState {
+  status: 'idle' | 'surveying' | 'discovered' | 'dry';
+  sectorId: ExplorationSectorId | null;
+  remainingSeconds: number;
+  durationSeconds: number;
+  outcome: ExplorationOutcome;
+  licenseCost: number;
+  targetMine: MineType | null;
+  completedCount: number;
+}
 
 export interface FloatingPopup {
   id: number;
@@ -31,6 +49,7 @@ export interface UpgradeLevels {
   maydalashWorkers: number;
   omborWorkers: number;
   labWorkers: number;
+  konWorkers: number;
 }
 
 export interface CreditState {
@@ -47,6 +66,7 @@ export interface GameState {
   activeStage: StageId;
   cash: number;
   totalEarned: number;
+  rawCoreQueue: number;
   halfCoresStored: number;
   driedCount: number;
   driedQueue: number;
@@ -58,6 +78,14 @@ export interface GameState {
   shelfLevel: number;
   qaqcLevel: number;
   analyzerLevel: number;
+  rigCount: number;
+  markingLevel: number;
+  truckCount: number;
+  pendingLogistics: number;
+  activeMine: MineType;
+  unlockedMines: MineType[];
+  richGoldBonus: number;
+  explorationState: ExplorationState;
   arbitrationPending: boolean;
   arbitrationCooldown: number; // seconds until next arbitration audit is ready
   rawCoresDelivered: number;
@@ -71,6 +99,7 @@ export interface GameState {
 }
 
 export interface SceneMetricsSnapshot {
+  rawCoreQueue: number;
   halfCoresStored: number;
   driedCount: number;
   driedQueue: number;

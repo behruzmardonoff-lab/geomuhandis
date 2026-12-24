@@ -1,20 +1,26 @@
-import { formatMoney } from '../game/state';
-import type { StageId } from '../game/types';
+import { formatMoney, MINE_CONFIGS } from '../game/state';
+import type { MineType, StageId } from '../game/types';
 
 interface TopHudProps {
   activeStage: StageId;
   cash: number;
+  rawCoreQueue: number;
   halfCoresStored: number;
   driedCount: number;
   duplicateCount: number;
   pulverizedCount: number;
   analyzedCount: number;
   reputation: number;
+  rigCount: number;
+  truckCount: number;
+  pendingLogistics: number;
+  activeMine: MineType;
   muted: boolean;
   onToggleMute: () => void;
 }
 
 const ROOM_SUBTITLE: Record<StageId, string> = {
+  xarita: 'Majmua xaritasi',
   kon: 'Kon maydoni',
   kesish: 'Kesish sexi',
   ombor: 'Markaziy ombor',
@@ -25,15 +31,22 @@ const ROOM_SUBTITLE: Record<StageId, string> = {
 export function TopHud({
   activeStage,
   cash,
+  rawCoreQueue,
   halfCoresStored,
   driedCount,
   duplicateCount,
   pulverizedCount,
   analyzedCount,
   reputation,
+  rigCount,
+  truckCount,
+  pendingLogistics,
+  activeMine,
   muted,
   onToggleMute,
 }: TopHudProps) {
+  const mineLabel = MINE_CONFIGS[activeMine]?.label ?? 'Oltin';
+
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex justify-center px-2.5 pt-2.5 sm:px-4 sm:pt-3">
       <div className="hud-glass pointer-events-auto flex w-full max-w-xl items-center justify-between gap-1.5 rounded-2xl px-2.5 py-1.5 sm:gap-3 sm:px-4 sm:py-2">
@@ -50,7 +63,7 @@ export function TopHud({
               GeoMuhandis
             </h1>
             <p className="truncate text-[9px] font-medium text-amber-200/65 sm:text-[10px]">
-              {ROOM_SUBTITLE[activeStage]}
+              {activeStage === 'kon' ? `${mineLabel} koni` : ROOM_SUBTITLE[activeStage]}
             </p>
           </div>
         </div>
@@ -69,7 +82,55 @@ export function TopHud({
 
           <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
 
-          {activeStage === 'maydalash' ? (
+          {activeStage === 'xarita' ? (
+            <>
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-yellow-300 sm:text-sm">
+                  {truckCount}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Yuk mash.
+                </span>
+              </div>
+
+              <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
+
+              <div className="flex flex-col items-end leading-tight">
+                <span
+                  className={`font-mono-num whitespace-nowrap text-[12px] font-bold sm:text-sm ${
+                    pendingLogistics >= 12 ? 'text-orange-300' : 'text-sky-200'
+                  }`}
+                >
+                  {pendingLogistics}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Navbat
+                </span>
+              </div>
+            </>
+          ) : activeStage === 'kon' ? (
+            <>
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-yellow-300 sm:text-sm">
+                  {rigCount}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Burg‘u
+                </span>
+              </div>
+
+              <div className="h-5 w-px bg-amber-300/20 sm:h-6" />
+
+              <div className="flex flex-col items-end leading-tight">
+                <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-orange-300 sm:text-sm">
+                  {rawCoreQueue}
+                </span>
+                <span className="whitespace-nowrap text-[8px] font-medium text-amber-100/60 sm:text-[9px]">
+                  Xom kern
+                </span>
+              </div>
+            </>
+          ) : activeStage === 'maydalash' ? (
             <>
               <div className="flex flex-col items-end leading-tight">
                 <span className="font-mono-num whitespace-nowrap text-[12px] font-bold text-sky-200 sm:text-sm">

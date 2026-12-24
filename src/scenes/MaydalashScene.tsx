@@ -639,9 +639,9 @@ export function MaydalashScene({
       const aspect = w / h;
       camera.aspect = aspect;
       if (aspect < 0.72) {
-        camera.fov = 46;
-        camera.position.set(26.8, 23.4, 31.0);
-        controls.maxDistance = 56;
+        camera.fov = 43;
+        camera.position.set(23.2, 20.3, 26.9);
+        controls.maxDistance = 52;
       } else if (aspect < 1.1) {
         camera.fov = 36;
         camera.position.set(16.8, 14.8, 19.2);
@@ -658,10 +658,10 @@ export function MaydalashScene({
     controls.update();
 
     // --- Lighting (Matching KesishScene warm sun + soft shadows) ---
-    const ambientLight = new THREE.AmbientLight(0xe6dfd2, 0.26);
+    const ambientLight = new THREE.AmbientLight(0xe6dfd2, 0.34);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xe6f0fa, 0x736c63, 0.74);
+    const hemiLight = new THREE.HemisphereLight(0xe6f0fa, 0x736c63, 0.82);
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff3de, 1.82);

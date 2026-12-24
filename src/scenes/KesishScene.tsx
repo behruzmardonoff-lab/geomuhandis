@@ -682,9 +682,9 @@ export function KesishScene({
       camera.aspect = aspect;
       // Portrait 9:16 pulls back enough to frame both left and right cutaway walls with slate margins
       if (aspect < 0.72) {
-        camera.fov = 46;
-        camera.position.set(26.8, 23.4, 31.0);
-        controls.maxDistance = 56;
+        camera.fov = 43;
+        camera.position.set(23.2, 20.3, 26.9);
+        controls.maxDistance = 52;
       } else if (aspect < 1.1) {
         camera.fov = 36;
         camera.position.set(16.8, 14.8, 19.2);

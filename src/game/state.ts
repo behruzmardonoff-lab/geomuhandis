@@ -1,13 +1,27 @@
-import type { AssayReport, GameState, StageId } from './types';
+import type {
+  AssayReport,
+  ExplorationOutcome,
+  ExplorationSectorId,
+  ExplorationState,
+  GameState,
+  MineType,
+  StageId,
+} from './types';
 
 export const SAVE_KEY = 'geomuhandis_save_v1';
 export const BOOST_DURATION_SECONDS = 8;
 export const BASE_CRATE_PAYOUT = 45;
 export const BASE_POUCH_PAYOUT = 65;
 export const BASE_ASSAY_PAYOUT = 120;
+export const BASE_CORE_BOX_PAYOUT = 35;
+export const INITIAL_RAW_CORE_QUEUE = 6;
 export const INITIAL_DRIED_QUEUE = 5;
 export const INITIAL_LAB_QUEUE = 3;
 export const ARBITRATION_COOLDOWN_SECONDS = 20;
+
+export const MAX_VISIBLE_RIGS = 4;
+export const MAX_VISIBLE_TRUCKS = 6;
+export const MAX_VISIBLE_WORKERS = 6;
 
 export const UPGRADE_BASE_COST = {
   saw: 300,
@@ -21,19 +35,115 @@ export const UPGRADE_BASE_COST = {
   qaqc: 480,
   analyzer: 580,
   labWorkers: 360,
+  rig: 450,
+  marking: 340,
+  konWorkers: 280,
+  truck: 500,
 } as const;
 
-export const MAX_VISIBLE_WORKERS = 6;
+export interface MineConfig {
+  id: MineType;
+  label: string;
+  oreLabel: string;
+  payoutMult: number;
+  hardness: number;
+  directBuyCost: number;
+  accentHex: string;
+}
+
+export const MINE_CONFIGS: Record<MineType, MineConfig> = {
+  oltin: {
+    id: 'oltin',
+    label: 'Oltin',
+    oreLabel: 'Au kvars tomiri',
+    payoutMult: 1.0,
+    hardness: 1.0,
+    directBuyCost: 0,
+    accentHex: '#f5b82e',
+  },
+  mis: {
+    id: 'mis',
+    label: 'Mis',
+    oreLabel: 'Cu porfir rudasi',
+    payoutMult: 1.35,
+    hardness: 1.15,
+    directBuyCost: 1400,
+    accentHex: '#ea7b3c',
+  },
+  temir: {
+    id: 'temir',
+    label: 'Temir',
+    oreLabel: 'Fe magnetit qatlami',
+    payoutMult: 1.75,
+    hardness: 1.3,
+    directBuyCost: 2400,
+    accentHex: '#7da6c7',
+  },
+};
+
+export interface ExplorationSectorConfig {
+  id: ExplorationSectorId;
+  name: string;
+  subtitle: string;
+  surveyCost: number;
+  durationSeconds: number;
+  discoveryChance: number;
+  preferredTarget: MineType | 'rich_gold';
+}
+
+export const EXPLORATION_SECTORS: ExplorationSectorConfig[] = [
+  {
+    id: 'shimol',
+    name: 'Shimoliy Qoya',
+    subtitle: 'Mis porfiri ehtimoli yuqori',
+    surveyCost: 350,
+    durationSeconds: 10,
+    discoveryChance: 0.78,
+    preferredTarget: 'mis',
+  },
+  {
+    id: 'tog',
+    name: 'Qizil Tog‘ tizmasi',
+    subtitle: 'Temir magnetit qatlami',
+    surveyCost: 520,
+    durationSeconds: 12,
+    discoveryChance: 0.74,
+    preferredTarget: 'temir',
+  },
+  {
+    id: 'vodi',
+    name: 'Oltin Vodiy',
+    subtitle: 'Boy oltin tomiri (+25% daromad)',
+    surveyCost: 680,
+    durationSeconds: 14,
+    discoveryChance: 0.72,
+    preferredTarget: 'rich_gold',
+  },
+];
+
+export function createInitialExplorationState(): ExplorationState {
+  return {
+    status: 'idle',
+    sectorId: null,
+    remainingSeconds: 0,
+    durationSeconds: 0,
+    outcome: 'none',
+    licenseCost: 0,
+    targetMine: null,
+    completedCount: 0,
+  };
+}
 
 export function createInitialState(): GameState {
   return {
-    version: 3,
+    version: 4,
     companyName: 'GeoMuhandis',
     storyNote:
-      'Bankrot bo‘lgan geologik partiya qo‘lingizda. $2,500 boshlang‘ich sarmoya bilan Kesish, Ombor, Maydalash va Laboratoriya majmuasini tiklang.',
+      'Bankrot bo‘lgan geologik partiya qo‘lingizda. $2,500 boshlang‘ich sarmoya bilan 9 bosqichli majmuani tiklang.',
     activeStage: 'kesish',
     cash: 2500,
     totalEarned: 0,
+    rawCoreQueue: INITIAL_RAW_CORE_QUEUE,
     halfCoresStored: 4,
     driedCount: 0,
     driedQueue: INITIAL_DRIED_QUEUE,
@@ -45,6 +155,14 @@ export function createInitialState(): GameState {
     shelfLevel: 1,
     qaqcLevel: 1,
     analyzerLevel: 1,
+    rigCount: 1,
+    markingLevel: 1,
+    truckCount: 1,
+    pendingLogistics: 4,
+    activeMine: 'oltin',
+    unlockedMines: ['oltin'],
+    richGoldBonus: 0,
+    explorationState: createInitialExplorationState(),
     arbitrationPending: true,
     arbitrationCooldown: 0,
     rawCoresDelivered: 0,
@@ -57,6 +175,7 @@ export function createInitialState(): GameState {
       maydalashWorkers: 2,
       omborWorkers: 2,
       labWorkers: 2,
+      konWorkers: 2,
     },
     boostRemaining: 0,
     boostCooldown: 0,
@@ -124,20 +243,61 @@ export function getLabWorkerUpgradeCost(count: number): number {
   return Math.round(UPGRADE_BASE_COST.labWorkers * Math.pow(1.62, extra));
 }
 
-export function getCratePayout(ovenLevel: number, sawLevel: number): number {
+export function getRigUpgradeCost(rigCount: number): number {
+  return Math.round(UPGRADE_BASE_COST.rig * Math.pow(1.65, Math.max(0, rigCount - 1)));
+}
+
+export function getMarkingUpgradeCost(level: number): number {
+  return Math.round(UPGRADE_BASE_COST.marking * Math.pow(1.56, Math.max(0, level - 1)));
+}
+
+export function getKonWorkerUpgradeCost(count: number): number {
+  const extra = Math.max(0, count - 2);
+  return Math.round(UPGRADE_BASE_COST.konWorkers * Math.pow(1.62, extra));
+}
+
+export function getTruckUpgradeCost(truckCount: number): number {
+  return Math.round(UPGRADE_BASE_COST.truck * Math.pow(1.62, Math.max(0, truckCount - 1)));
+}
+
+export function getMinePayoutMultiplier(activeMine: MineType, richGoldBonus: number): number {
+  const base = MINE_CONFIGS[activeMine]?.payoutMult ?? 1.0;
+  return base + richGoldBonus;
+}
+
+export function getCoreBoxPayout(markingLevel: number, activeMine: MineType, richGoldBonus: number): number {
+  const raw = BASE_CORE_BOX_PAYOUT + (markingLevel - 1) * 8;
+  return Math.round(raw * getMinePayoutMultiplier(activeMine, richGoldBonus));
+}
+
+export function getCratePayout(
+  ovenLevel: number,
+  sawLevel: number,
+  activeMine: MineType = 'oltin',
+  richGoldBonus = 0
+): number {
   const bonus = (ovenLevel - 1) * 10 + (sawLevel - 1) * 5;
-  return BASE_CRATE_PAYOUT + bonus;
+  return Math.round((BASE_CRATE_PAYOUT + bonus) * getMinePayoutMultiplier(activeMine, richGoldBonus));
 }
 
-export function getPouchPayout(pulverizerLevel: number, crusherLevel: number): number {
+export function getPouchPayout(
+  pulverizerLevel: number,
+  crusherLevel: number,
+  activeMine: MineType = 'oltin',
+  richGoldBonus = 0
+): number {
   const bonus = (pulverizerLevel - 1) * 12 + (crusherLevel - 1) * 6;
-  return BASE_POUCH_PAYOUT + bonus;
+  return Math.round((BASE_POUCH_PAYOUT + bonus) * getMinePayoutMultiplier(activeMine, richGoldBonus));
 }
 
-export function getAssayPayout(analyzerLevel: number, qaqcLevel: number): number {
-  // Phase 3 starts cleanly at +$120 per verified chemical assay and scales with Lab upgrades
+export function getAssayPayout(
+  analyzerLevel: number,
+  qaqcLevel: number,
+  activeMine: MineType = 'oltin',
+  richGoldBonus = 0
+): number {
   const bonus = (analyzerLevel - 1) * 25 + (qaqcLevel - 1) * 12;
-  return BASE_ASSAY_PAYOUT + bonus;
+  return Math.round((BASE_ASSAY_PAYOUT + bonus) * getMinePayoutMultiplier(activeMine, richGoldBonus));
 }
 
 export function getQaqcAccuracy(qaqcLevel: number): number {
@@ -147,19 +307,47 @@ export function getQaqcAccuracy(qaqcLevel: number): number {
 export function generateAssayReport(
   id: number,
   analyzerLevel: number,
-  qaqcLevel: number
+  qaqcLevel: number,
+  activeMine: MineType = 'oltin',
+  richGoldBonus = 0
 ): AssayReport {
-  const auVal = (1.6 + Math.random() * 4.2 + (analyzerLevel - 1) * 0.25).toFixed(2);
-  const cuVal = (0.65 + Math.random() * 1.95).toFixed(2);
-  const feVal = (14.2 + Math.random() * 24.5).toFixed(1);
+  const mult = getMinePayoutMultiplier(activeMine, richGoldBonus);
+  const auVal = ((1.6 + Math.random() * 4.2 + (analyzerLevel - 1) * 0.25) * (activeMine === 'oltin' ? mult : 0.7)).toFixed(2);
+  const cuVal = ((0.65 + Math.random() * 1.95) * (activeMine === 'mis' ? 2.1 : 1.0)).toFixed(2);
+  const feVal = ((14.2 + Math.random() * 24.5) * (activeMine === 'temir' ? 1.55 : 1.0)).toFixed(1);
   return {
     id,
     auGpt: auVal,
     cuPct: cuVal,
     fePct: feVal,
     accuracyPct: getQaqcAccuracy(qaqcLevel),
-    payout: getAssayPayout(analyzerLevel, qaqcLevel),
+    payout: getAssayPayout(analyzerLevel, qaqcLevel, activeMine, richGoldBonus),
   };
+}
+
+export function resolveExplorationSurvey(
+  sectorId: ExplorationSectorId,
+  unlockedMines: MineType[]
+): { outcome: ExplorationOutcome; targetMine: MineType | null; licenseCost: number } {
+  const sector = EXPLORATION_SECTORS.find((s) => s.id === sectorId) ?? EXPLORATION_SECTORS[0];
+  const roll = Math.random();
+  if (roll > sector.discoveryChance) {
+    return { outcome: 'dry', targetMine: null, licenseCost: 0 };
+  }
+
+  if (sector.preferredTarget === 'mis' && !unlockedMines.includes('mis')) {
+    return { outcome: 'mis', targetMine: 'mis', licenseCost: 850 };
+  }
+  if (sector.preferredTarget === 'temir' && !unlockedMines.includes('temir')) {
+    return { outcome: 'temir', targetMine: 'temir', licenseCost: 1350 };
+  }
+  if (!unlockedMines.includes('mis') && Math.random() < 0.45) {
+    return { outcome: 'mis', targetMine: 'mis', licenseCost: 850 };
+  }
+  if (!unlockedMines.includes('temir') && Math.random() < 0.45) {
+    return { outcome: 'temir', targetMine: 'temir', licenseCost: 1350 };
+  }
+  return { outcome: 'rich_gold', targetMine: 'oltin', licenseCost: 950 };
 }
 
 export function getArbitrationReward(
@@ -167,7 +355,6 @@ export function getArbitrationReward(
   reputation: number,
   archiveTotal: number
 ): { payout: number; repGain: number } {
-  // Bonus payout strictly within +$180 to +$450, rising with shelf capacity, archive depth, and reputation
   const raw =
     180 +
     (shelfLevel - 1) * 32 +
@@ -193,22 +380,66 @@ export function loadGameState(): GameState {
     const parsed = JSON.parse(raw) as Partial<GameState>;
     if (!parsed || typeof parsed !== 'object') return fallback;
 
-    const validStages: StageId[] = ['kesish', 'ombor', 'maydalash', 'lab'];
+    const validStages: StageId[] = ['xarita', 'kon', 'kesish', 'ombor', 'maydalash', 'lab'];
     const validStage: StageId =
       parsed.activeStage && validStages.includes(parsed.activeStage)
         ? parsed.activeStage
         : 'kesish';
 
+    const rawUnlocked = Array.isArray(parsed.unlockedMines)
+      ? parsed.unlockedMines.filter(
+          (m): m is MineType => m === 'oltin' || m === 'mis' || m === 'temir'
+        )
+      : fallback.unlockedMines;
+    const unlockedMines: MineType[] = rawUnlocked.includes('oltin')
+      ? rawUnlocked
+      : ['oltin', ...rawUnlocked];
+
+    const activeMine: MineType =
+      parsed.activeMine && unlockedMines.includes(parsed.activeMine)
+        ? parsed.activeMine
+        : 'oltin';
+
+    const expFallback = createInitialExplorationState();
+    const parsedExp = parsed.explorationState;
+    const explorationState: ExplorationState =
+      parsedExp && typeof parsedExp === 'object'
+        ? {
+            ...expFallback,
+            ...parsedExp,
+            remainingSeconds:
+              typeof parsedExp.remainingSeconds === 'number' && Number.isFinite(parsedExp.remainingSeconds)
+                ? Math.max(0, parsedExp.remainingSeconds)
+                : 0,
+            durationSeconds:
+              typeof parsedExp.durationSeconds === 'number' && Number.isFinite(parsedExp.durationSeconds)
+                ? Math.max(0, parsedExp.durationSeconds)
+                : 0,
+            licenseCost:
+              typeof parsedExp.licenseCost === 'number' && Number.isFinite(parsedExp.licenseCost)
+                ? Math.max(0, Math.floor(parsedExp.licenseCost))
+                : 0,
+            completedCount:
+              typeof parsedExp.completedCount === 'number' && Number.isFinite(parsedExp.completedCount)
+                ? Math.max(0, Math.floor(parsedExp.completedCount))
+                : 0,
+          }
+        : expFallback;
+
     return {
       ...fallback,
       ...parsed,
-      version: 3,
+      version: 4,
       activeStage: validStage,
       cash: typeof parsed.cash === 'number' && Number.isFinite(parsed.cash) ? parsed.cash : fallback.cash,
       totalEarned:
         typeof parsed.totalEarned === 'number' && Number.isFinite(parsed.totalEarned)
           ? parsed.totalEarned
           : fallback.totalEarned,
+      rawCoreQueue:
+        typeof parsed.rawCoreQueue === 'number' && Number.isFinite(parsed.rawCoreQueue)
+          ? Math.max(0, Math.floor(parsed.rawCoreQueue))
+          : fallback.rawCoreQueue,
       halfCoresStored:
         typeof parsed.halfCoresStored === 'number' && Number.isFinite(parsed.halfCoresStored)
           ? Math.max(0, Math.floor(parsed.halfCoresStored))
@@ -253,6 +484,29 @@ export function loadGameState(): GameState {
         typeof parsed.analyzerLevel === 'number' && Number.isFinite(parsed.analyzerLevel)
           ? Math.max(1, Math.floor(parsed.analyzerLevel))
           : fallback.analyzerLevel,
+      rigCount:
+        typeof parsed.rigCount === 'number' && Number.isFinite(parsed.rigCount)
+          ? Math.max(1, Math.floor(parsed.rigCount))
+          : fallback.rigCount,
+      markingLevel:
+        typeof parsed.markingLevel === 'number' && Number.isFinite(parsed.markingLevel)
+          ? Math.max(1, Math.floor(parsed.markingLevel))
+          : fallback.markingLevel,
+      truckCount:
+        typeof parsed.truckCount === 'number' && Number.isFinite(parsed.truckCount)
+          ? Math.max(1, Math.floor(parsed.truckCount))
+          : fallback.truckCount,
+      pendingLogistics:
+        typeof parsed.pendingLogistics === 'number' && Number.isFinite(parsed.pendingLogistics)
+          ? Math.max(0, Math.floor(parsed.pendingLogistics))
+          : fallback.pendingLogistics,
+      activeMine,
+      unlockedMines,
+      richGoldBonus:
+        typeof parsed.richGoldBonus === 'number' && Number.isFinite(parsed.richGoldBonus)
+          ? Math.max(0, parsed.richGoldBonus)
+          : 0,
+      explorationState,
       arbitrationPending:
         typeof parsed.arbitrationPending === 'boolean'
           ? parsed.arbitrationPending
@@ -285,6 +539,10 @@ export function loadGameState(): GameState {
         labWorkers: Math.min(
           MAX_VISIBLE_WORKERS,
           Math.max(2, Math.floor(parsed.upgrades?.labWorkers ?? fallback.upgrades.labWorkers))
+        ),
+        konWorkers: Math.min(
+          MAX_VISIBLE_WORKERS,
+          Math.max(2, Math.floor(parsed.upgrades?.konWorkers ?? fallback.upgrades.konWorkers))
         ),
       },
       boostRemaining: 0,
