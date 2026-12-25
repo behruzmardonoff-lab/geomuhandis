@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  getFullViewStageForRoom,
   getRoomIncomePer30s,
   getRoomStarRating,
   LOCKED_BAY_CATALOG,
@@ -27,16 +26,16 @@ import {
   MAX_VISIBLE_WORKERS,
   MINE_CONFIGS,
 } from '../game/state';
-import type { ComplexRoomId, GameState, MineType, StageId } from '../game/types';
+import type { AssayReport, ComplexRoomId, GameState, MineType, StageId } from '../game/types';
 
 interface RoomInspectorDrawerProps {
   open: boolean;
   roomId: ComplexRoomId | null;
   state: GameState;
+  lastAssay?: AssayReport | null;
   onClose: () => void;
   onPrevRoom: () => void;
   onNextRoom: () => void;
-  onOpenFullView: (stage: StageId, mine?: MineType) => void;
   onOpenMiniGame: (stage: StageId) => void;
   onRequestUnlockBay: (roomId: ComplexRoomId) => void;
   onBuyRig: () => void;
@@ -200,10 +199,10 @@ export function RoomInspectorDrawer({
   open,
   roomId,
   state,
+  lastAssay,
   onClose,
   onPrevRoom,
   onNextRoom,
-  onOpenFullView,
   onOpenMiniGame,
   onRequestUnlockBay,
   onBuyRig,
@@ -236,7 +235,6 @@ export function RoomInspectorDrawer({
 
   const stars = getRoomStarRating(state, roomId);
   const income30s = getRoomIncomePer30s(state, roomId);
-  const fullStage = getFullViewStageForRoom(roomId);
   const roomMine: MineType | undefined =
     roomId === 'kon_mis' ? 'mis' : roomId === 'kon_temir' ? 'temir' : roomId === 'kon_1' ? 'oltin' : undefined;
 
@@ -248,7 +246,7 @@ export function RoomInspectorDrawer({
   let staffHireCost = 0;
   let onHireStaff = onAddWorker;
   let staffBtnLabel = 'Ishchi +';
-  let miniGameStage: StageId = fullStage === 'xarita' ? 'kon' : fullStage;
+  let miniGameStage: StageId = 'kesish';
 
   let cards: StationCardSpec[] = [];
 
@@ -495,7 +493,7 @@ export function RoomInspectorDrawer({
         id: 'analyzer',
         name: 'Tahlil',
         badge: `D${state.analyzerLevel}`,
-        subLabel: 'Au · Cu · Fe',
+        subLabel: lastAssay ? `Au ${lastAssay.auGpt} · Cu ${lastAssay.cuPct}%` : 'Au · Cu · Fe',
         icon: 'analyzer',
         actionLabel: `Daraja oshirish (${formatMoney(analyzerCost)})`,
         cost: analyzerCost,
@@ -587,7 +585,7 @@ export function RoomInspectorDrawer({
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-2 sm:px-4 sm:pb-3"
     >
       <div className="hud-glass pointer-events-auto w-full max-w-md rounded-2xl p-2.5 text-amber-50 shadow-2xl sm:p-3.5">
-        {/* Header Row: Prev < | Room Title + Stars + Income + To‘liq ko‘rish | Next > + Close × */}
+        {/* Header Row: Prev < | Room Title + Stars + Income | Next > + Close × */}
         <div className="flex items-center justify-between gap-1.5">
           <button
             id="inspector-prev-btn"
@@ -600,19 +598,9 @@ export function RoomInspectorDrawer({
           </button>
 
           <div className="min-w-0 flex-1 text-center">
-            <div className="flex items-center justify-center gap-1.5">
-              <h2 className="truncate text-xs font-extrabold tracking-tight text-amber-50 sm:text-sm">
-                {ROOM_TITLES[roomId]}
-              </h2>
-              <button
-                id="inspector-full-view-btn"
-                type="button"
-                onClick={() => onOpenFullView(fullStage, roomMine)}
-                className="shrink-0 rounded-full border border-amber-300/55 bg-amber-500/20 px-2 py-0.5 text-[9.5px] font-bold text-amber-200 transition hover:bg-amber-500/35"
-              >
-                To‘liq ko‘rish ↗
-              </button>
-            </div>
+            <h2 className="truncate text-xs font-extrabold tracking-tight text-amber-50 sm:text-sm">
+              {ROOM_TITLES[roomId]}
+            </h2>
 
             <div className="mt-0.5 flex items-center justify-center gap-2 text-[10px]">
               <span className="tracking-tight text-amber-300" aria-label={`${stars} yulduz`}>

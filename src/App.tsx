@@ -8,7 +8,6 @@ import { FinanceModal } from './components/FinanceModal';
 import { MiniGameModal } from './components/MiniGameModal';
 import { RazvedkaModal } from './components/RazvedkaModal';
 import { RoomInspectorDrawer } from './components/RoomInspectorDrawer';
-import { RoomSwitcher } from './components/RoomSwitcher';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
 import { geoAudio } from './game/audio';
@@ -78,12 +77,7 @@ import type {
   StageId,
 } from './game/types';
 import { ComplexScene } from './scenes/ComplexScene';
-import { KesishScene } from './scenes/KesishScene';
 import { KonScene } from './scenes/KonScene';
-import { LabScene } from './scenes/LabScene';
-import { MaydalashScene } from './scenes/MaydalashScene';
-import { OmborScene } from './scenes/OmborScene';
-import { XaritaScene } from './scenes/XaritaScene';
 
 function updateContractProgress(
   contracts: ContractItem[],
@@ -529,22 +523,6 @@ export function App() {
     setInspectorOpen(true);
   }, []);
 
-  const handleOpenFullViewFromInspector = useCallback((stage: StageId, mine?: MineType) => {
-    geoAudio.playClick();
-    setInspectorOpen(false);
-    setSelectedComplexRoom(null);
-    setPopups([]);
-    setState((prev) => {
-      const useMine = mine && prev.unlockedMines.includes(mine) ? mine : prev.activeMine;
-      return {
-        ...prev,
-        activeStage: stage,
-        activeMine: useMine,
-        rockHardness: MINE_CONFIGS[useMine].hardness,
-      };
-    });
-  }, []);
-
   const handleConfirmUnlockBay = useCallback(
     (roomId: ComplexRoomId) => {
       const info = LOCKED_BAY_CATALOG[roomId];
@@ -736,13 +714,11 @@ export function App() {
     setActiveEvent(null);
     setState((prev) => ({
       ...prev,
-      activeStage: prev.activeStage === 'majmua' ? 'majmua' : 'ombor',
+      activeStage: 'majmua',
       arbitrationPending: true,
     }));
-    if (stateRef.current.activeStage === 'majmua') {
-      setSelectedComplexRoom('ombor_1');
-      setInspectorOpen(true);
-    }
+    setSelectedComplexRoom('ombor_1');
+    setInspectorOpen(true);
   }, []);
 
   // --- Kon & Xarita Upgrade Handlers ---
@@ -1125,17 +1101,11 @@ export function App() {
     });
   }, [showTitle]);
 
-  const handleSawCut = useCallback(() => {
-    if (!showTitle) geoAudio.playSawSplit();
-  }, [showTitle]);
-
   const handleCrateDelivered = useCallback(
     (screenX: number, screenY: number) => {
       if (showTitle || stateRef.current.isBankrupt || isStageBlocked('kesish')) return;
       const curr = stateRef.current;
-      const singleRoomBayMult =
-        curr.activeStage !== 'majmua' && curr.unlockedBays.includes('kesish_2') ? 1.35 : 1.0;
-      const bonusMult = (curr.bonusRewardRemaining > 0 ? 1.25 : 1.0) * singleRoomBayMult;
+      const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
       const payout = Math.round(
         getCratePayout(curr.upgrades.oven, curr.upgrades.saw, curr.activeMine, curr.richGoldBonus) * bonusMult
       );
@@ -1168,21 +1138,11 @@ export function App() {
     setState((prev) => ({ ...prev, duplicateCount: prev.duplicateCount + 1 }));
   }, [showTitle]);
 
-  const handleCrusherCrunch = useCallback(() => {
-    if (!showTitle) geoAudio.playCrusherCrunch();
-  }, [showTitle]);
-
-  const handleRiffleSplit = useCallback(() => {
-    if (!showTitle) geoAudio.playSplitTick();
-  }, [showTitle]);
-
   const handlePouchDelivered = useCallback(
     (screenX: number, screenY: number) => {
       if (showTitle || stateRef.current.isBankrupt || isStageBlocked('maydalash')) return;
       const curr = stateRef.current;
-      const singleRoomBayMult =
-        curr.activeStage !== 'majmua' && curr.unlockedBays.includes('maydalash_2') ? 1.35 : 1.0;
-      const bonusMult = (curr.bonusRewardRemaining > 0 ? 1.25 : 1.0) * singleRoomBayMult;
+      const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
       const payout = Math.round(
         getPouchPayout(
           curr.upgrades.pulverizer,
@@ -1210,18 +1170,12 @@ export function App() {
     setState((prev) => ({ ...prev, labQueue: Math.max(0, prev.labQueue - 1) }));
   }, [showTitle]);
 
-  const handleSpectrometerScan = useCallback(() => {
-    if (!showTitle) geoAudio.playSpectrometerScan();
-  }, [showTitle]);
-
   const handleAssayCompleted = useCallback(
     (screenX: number, screenY: number) => {
       if (showTitle || stateRef.current.isBankrupt || isStageBlocked('lab')) return;
       const curr = stateRef.current;
       const variableCost = getLabBatchVariableCost(curr);
-      const singleRoomBayMult =
-        curr.activeStage !== 'majmua' && curr.unlockedBays.includes('lab_2') ? 1.4 : 1.0;
-      const bonusMult = (curr.bonusRewardRemaining > 0 ? 1.25 : 1.0) * singleRoomBayMult;
+      const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
       const report = generateAssayReport(
         assayIdRef.current++,
         curr.analyzerLevel,
@@ -1281,7 +1235,7 @@ export function App() {
     [handleConsumeLabQueue, handleAssayCompleted]
   );
 
-  const isOutdoorScene = state.activeStage === 'xarita' || state.activeStage === 'kon';
+  const isKonView = state.activeStage === 'kon';
   const claimableContracts = state.contracts.filter((c) => c.progress >= c.target).length;
   const totalIncomePer30s = getTotalComplexIncomePer30s(state);
   const truckCost = getTruckUpgradeCost(state.truckCount);
@@ -1289,35 +1243,11 @@ export function App() {
   return (
     <main
       className={`relative h-dvh w-screen overflow-hidden ${
-        isOutdoorScene ? 'bg-[#7ec4ef]' : 'bg-[#3b434f]'
+        isKonView ? 'bg-[#7ec4ef]' : 'bg-[#3b434f]'
       }`}
     >
-      {/* Active 3D Scene (Runs live even behind translucent Title Screen!) */}
-      {state.activeStage === 'majmua' ? (
-        <ComplexScene
-          state={state}
-          selectedRoomId={selectedComplexRoom}
-          inspectorOpen={inspectorOpen}
-          onSelectRoom={handleSelectComplexRoom}
-          onKonProduced={handleCoreBoxTagged}
-          onKesishProduced={handleComplexKesishProduced}
-          onMaydalashProduced={handleComplexMaydalashProduced}
-          onLabProduced={handleComplexLabProduced}
-          onTruckDelivery={handleTruckDelivery}
-        />
-      ) : state.activeStage === 'xarita' ? (
-        <XaritaScene
-          rigCount={state.rigCount}
-          truckCount={state.truckCount}
-          pendingLogistics={state.pendingLogistics}
-          boostActive={state.boostRemaining > 0}
-          arbitrationPending={state.arbitrationPending}
-          explorationState={state.explorationState}
-          onEnterRoom={handleSelectStage}
-          onOpenRazvedka={() => setRazvedkaOpen(true)}
-          onTruckDelivery={handleTruckDelivery}
-        />
-      ) : state.activeStage === 'kon' ? (
+      {/* Active 3D Scene: ONLY Unified Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines) */}
+      {isKonView ? (
         <KonScene
           rigCount={state.rigCount}
           markingLevel={state.markingLevel}
@@ -1332,53 +1262,18 @@ export function App() {
           onCoreBoxTagged={handleCoreBoxTagged}
           onDrillPulse={handleDrillPulse}
         />
-      ) : state.activeStage === 'maydalash' ? (
-        <MaydalashScene
-          crusherLevel={state.upgrades.crusher}
-          pulverizerLevel={state.upgrades.pulverizer}
-          workerCount={state.upgrades.maydalashWorkers}
-          boostActive={state.boostRemaining > 0}
-          driedQueue={state.driedQueue}
-          duplicateCount={state.duplicateCount}
-          onConsumeDried={handleConsumeDried}
-          onDuplicateStored={handleDuplicateStored}
-          onPouchDelivered={handlePouchDelivered}
-          onCrusherCrunch={handleCrusherCrunch}
-          onRiffleSplit={handleRiffleSplit}
-        />
-      ) : state.activeStage === 'ombor' ? (
-        <OmborScene
-          archiveCount={state.halfCoresStored}
-          duplicateCount={state.duplicateCount}
-          labQueue={state.labQueue}
-          shelfLevel={state.shelfLevel}
-          workerCount={state.upgrades.omborWorkers}
-          boostActive={state.boostRemaining > 0}
-          arbitrationPending={state.arbitrationPending}
-          arbitrationPulseNonce={arbitrationPulseNonce}
-          onRunArbitration={handleRunArbitration}
-        />
-      ) : state.activeStage === 'lab' ? (
-        <LabScene
-          qaqcLevel={state.qaqcLevel}
-          analyzerLevel={state.analyzerLevel}
-          workerCount={state.upgrades.labWorkers}
-          boostActive={state.boostRemaining > 0}
-          labQueue={state.labQueue}
-          onConsumeLabQueue={handleConsumeLabQueue}
-          onAssayCompleted={handleAssayCompleted}
-          onSpectrometerScan={handleSpectrometerScan}
-        />
       ) : (
-        <KesishScene
-          sawLevel={state.upgrades.saw}
-          ovenLevel={state.upgrades.oven}
-          workerCount={state.upgrades.workers}
-          boostActive={state.boostRemaining > 0}
-          halfCoresStored={state.halfCoresStored}
-          onHalfCoreStored={handleHalfCoreStored}
-          onCrateDelivered={handleCrateDelivered}
-          onSawCut={handleSawCut}
+        <ComplexScene
+          state={state}
+          selectedRoomId={selectedComplexRoom}
+          inspectorOpen={inspectorOpen}
+          arbitrationPulseNonce={arbitrationPulseNonce}
+          onSelectRoom={handleSelectComplexRoom}
+          onKonProduced={handleCoreBoxTagged}
+          onKesishProduced={handleComplexKesishProduced}
+          onMaydalashProduced={handleComplexMaydalashProduced}
+          onLabProduced={handleComplexLabProduced}
+          onTruckDelivery={handleTruckDelivery}
         />
       )}
 
@@ -1410,7 +1305,7 @@ export function App() {
       {!showTitle && (
         <>
           <TopHud
-            activeStage={state.activeStage}
+            activeStage={isKonView ? 'kon' : 'majmua'}
             cash={state.cash}
             incomePer30s={totalIncomePer30s}
             claimableContracts={claimableContracts}
@@ -1430,68 +1325,54 @@ export function App() {
             }}
           />
 
-          {/* Logical 2-View Switcher: Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines & Razvedka) */}
-          {state.activeStage === 'majmua' ||
-          state.activeStage === 'kon' ||
-          state.activeStage === 'xarita' ? (
-            <nav
-              id="view-mode-switcher"
-              aria-label="Majmua va Konlar o‘rtasida almashish"
-              className="pointer-events-none fixed inset-x-0 top-[58px] z-20 flex justify-center px-2 sm:top-[68px]"
-            >
-              <div className="hud-glass pointer-events-auto inline-flex items-center gap-1 rounded-full p-1">
-                <button
-                  id="tab-view-majmua"
-                  type="button"
-                  onClick={() => handleSelectStage('majmua')}
-                  aria-pressed={state.activeStage === 'majmua'}
-                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-extrabold tracking-tight transition sm:px-4 sm:text-xs ${
-                    state.activeStage === 'majmua'
-                      ? 'border border-amber-300/90 bg-gradient-to-b from-amber-500/45 to-amber-800/55 text-amber-50 shadow-[0_0_12px_rgba(245,184,46,0.32)]'
-                      : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
-                  }`}
-                >
-                  <span>🏢 Majmua</span>
-                  {state.arbitrationPending && state.activeStage !== 'majmua' && (
-                    <span className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />
-                  )}
-                </button>
+          {/* Logical 2-View Switcher: ONLY Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines & Razvedka) */}
+          <nav
+            id="view-mode-switcher"
+            aria-label="Majmua va Konlar o‘rtasida almashish"
+            className="pointer-events-none fixed inset-x-0 top-[58px] z-20 flex justify-center px-2 sm:top-[68px]"
+          >
+            <div className="hud-glass pointer-events-auto inline-flex items-center gap-1 rounded-full p-1">
+              <button
+                id="tab-view-majmua"
+                type="button"
+                onClick={() => handleSelectStage('majmua')}
+                aria-pressed={!isKonView}
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-extrabold tracking-tight transition sm:px-4 sm:text-xs ${
+                  !isKonView
+                    ? 'border border-amber-300/90 bg-gradient-to-b from-amber-500/45 to-amber-800/55 text-amber-50 shadow-[0_0_12px_rgba(245,184,46,0.32)]'
+                    : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
+                }`}
+              >
+                <span>🏢 Majmua</span>
+                {state.arbitrationPending && isKonView && (
+                  <span className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />
+                )}
+              </button>
 
-                <button
-                  id="tab-view-konlar"
-                  type="button"
-                  onClick={() => handleSelectStage('kon')}
-                  aria-pressed={state.activeStage === 'kon' || state.activeStage === 'xarita'}
-                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-extrabold tracking-tight transition sm:px-4 sm:text-xs ${
-                    state.activeStage === 'kon' || state.activeStage === 'xarita'
-                      ? 'border border-yellow-300/90 bg-gradient-to-b from-yellow-500/40 to-amber-800/50 text-yellow-50 shadow-[0_0_12px_rgba(250,204,21,0.3)]'
-                      : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
-                  }`}
-                >
-                  <span>⛏ Konlar</span>
-                  {state.explorationState.status === 'discovered' && (
-                    <span
-                      title="Razvedka natijasi tayyor"
-                      className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
-                    />
-                  )}
-                </button>
-              </div>
-            </nav>
-          ) : (
-            <RoomSwitcher
-              activeStage={state.activeStage}
-              rawCoreQueue={state.rawCoreQueue}
-              driedQueue={state.driedQueue}
-              labQueue={state.labQueue}
-              arbitrationPending={state.arbitrationPending}
-              explorationReady={state.explorationState.status === 'discovered'}
-              onSelectStage={handleSelectStage}
-            />
-          )}
+              <button
+                id="tab-view-konlar"
+                type="button"
+                onClick={() => handleSelectStage('kon')}
+                aria-pressed={isKonView}
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-extrabold tracking-tight transition sm:px-4 sm:text-xs ${
+                  isKonView
+                    ? 'border border-yellow-300/90 bg-gradient-to-b from-yellow-500/40 to-amber-800/50 text-yellow-50 shadow-[0_0_12px_rgba(250,204,21,0.3)]'
+                    : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
+                }`}
+              >
+                <span>⛏ Konlar</span>
+                {state.explorationState.status === 'discovered' && (
+                  <span
+                    title="Razvedka natijasi tayyor"
+                    className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
+                  />
+                )}
+              </button>
+            </div>
+          </nav>
 
           <EventOverlays
-            activeStage={state.activeStage}
+            activeStage={isKonView ? 'kon' : 'majmua'}
             activeEvent={activeEvent}
             mechanicCount={state.mechanicCount}
             shiftToast={shiftToast}
@@ -1505,11 +1386,7 @@ export function App() {
           {(state.boostRemaining > 0 || state.bonusRewardRemaining > 0) && !activeEvent && !shiftToast && (
             <div
               className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center ${
-                state.activeStage === 'majmua'
-                  ? 'top-[96px] sm:top-[108px]'
-                  : state.activeStage === 'kon'
-                    ? 'top-[142px] sm:top-[158px]'
-                    : 'top-[104px] sm:top-[116px]'
+                isKonView ? 'top-[142px] sm:top-[158px]' : 'top-[96px] sm:top-[108px]'
               }`}
             >
               <div className="hud-btn-boost-active font-mono-num rounded-full px-3 py-0.5 text-[10.5px] font-bold tracking-wide text-amber-50">
@@ -1520,17 +1397,17 @@ export function App() {
             </div>
           )}
 
-          {state.activeStage === 'majmua' ? (
+          {!isKonView ? (
             <>
               {/* Slide-Up Room Inspector Drawer when tapping any unlocked room in Majmua */}
               <RoomInspectorDrawer
                 open={inspectorOpen}
                 roomId={selectedComplexRoom}
                 state={state}
+                lastAssay={lastAssay}
                 onClose={handleCloseInspector}
                 onPrevRoom={() => handleCycleInspectorRoom(-1)}
                 onNextRoom={() => handleCycleInspectorRoom(1)}
-                onOpenFullView={handleOpenFullViewFromInspector}
                 onOpenMiniGame={handleOpenMiniGameForStage}
                 onRequestUnlockBay={(id) => {
                   geoAudio.playClick();
@@ -1636,65 +1513,34 @@ export function App() {
             </>
           ) : (
             <>
-              {/* Lab Verified Assay Ticker Pill in Single-Room Lab View */}
-              {state.activeStage === 'lab' && lastAssay && (
-                <div className="pointer-events-none fixed inset-x-0 bottom-[112px] z-20 flex justify-center px-3 sm:bottom-[124px]">
-                  <div
-                    id="lab-assay-readout"
-                    className="hud-glass font-mono-num flex items-center gap-2 rounded-full px-3 py-1 text-[10px] font-bold tracking-tight text-emerald-100 sm:text-[11px]"
-                  >
-                    <span className="text-amber-300">Au {lastAssay.auGpt} g/t</span>
-                    <span className="text-amber-100/35">·</span>
-                    <span className="text-orange-300">Cu {lastAssay.cuPct}%</span>
-                    <span className="text-amber-100/35">·</span>
-                    <span className="text-sky-300">Fe {lastAssay.fePct}%</span>
-                    <span className="text-amber-100/35">·</span>
-                    <span className="text-emerald-300">{lastAssay.accuracyPct}%</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Outdoor Konlar Utility Strip (Razvedka + Xarita + Mini-o‘yin) or Single-Room Mini-o‘yin */}
+              {/* Outdoor Konlar Utility Strip (Razvedka + Mini-o‘yin) */}
               <div className="pointer-events-none fixed inset-x-0 bottom-[80px] z-20 flex justify-center px-3 sm:bottom-[90px]">
                 <div className="pointer-events-auto flex items-center gap-1.5">
-                  {state.activeStage === 'kon' && (
-                    <>
-                      <button
-                        id="btn-kon-razvedka"
-                        type="button"
-                        onClick={() => {
-                          geoAudio.playClick();
-                          setRazvedkaOpen(true);
-                        }}
-                        className={`flex items-center gap-1 rounded-full px-3 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:text-xs ${
-                          state.explorationState.status === 'discovered'
-                            ? 'hud-btn-arbitration text-amber-50'
-                            : 'hud-glass text-sky-200 hover:border-sky-300/75'
-                        }`}
-                      >
-                        <span>🧭 Razvedka</span>
-                        {state.explorationState.status === 'surveying' && (
-                          <span className="font-mono-num text-[9.5px] text-amber-300">
-                            {Math.ceil(state.explorationState.remainingSeconds)}s
-                          </span>
-                        )}
-                      </button>
-
-                      <button
-                        id="btn-kon-xarita"
-                        type="button"
-                        onClick={() => handleSelectStage('xarita')}
-                        className="hud-glass flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold text-amber-100 shadow-md backdrop-blur-md transition hover:border-amber-300/75 sm:text-xs"
-                      >
-                        <span>🗺 Xarita</span>
-                      </button>
-                    </>
-                  )}
+                  <button
+                    id="btn-kon-razvedka"
+                    type="button"
+                    onClick={() => {
+                      geoAudio.playClick();
+                      setRazvedkaOpen(true);
+                    }}
+                    className={`flex items-center gap-1 rounded-full px-3 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:text-xs ${
+                      state.explorationState.status === 'discovered'
+                        ? 'hud-btn-arbitration text-amber-50'
+                        : 'hud-glass text-sky-200 hover:border-sky-300/75'
+                    }`}
+                  >
+                    <span>🧭 Razvedka</span>
+                    {state.explorationState.status === 'surveying' && (
+                      <span className="font-mono-num text-[9.5px] text-amber-300">
+                        {Math.ceil(state.explorationState.remainingSeconds)}s
+                      </span>
+                    )}
+                  </button>
 
                   <button
                     id="btn-open-minigame"
                     type="button"
-                    onClick={() => handleOpenMiniGameForStage(state.activeStage)}
+                    onClick={() => handleOpenMiniGameForStage('kon')}
                     className="hud-glass flex items-center gap-1.5 rounded-full px-3 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:text-xs"
                   >
                     <span>🎮 Mini-o‘yin (2×)</span>
@@ -1706,7 +1552,7 @@ export function App() {
               </div>
 
               <BottomBar
-                activeStage={state.activeStage}
+                activeStage="kon"
                 cash={state.cash}
                 sawLevel={state.upgrades.saw}
                 ovenLevel={state.upgrades.oven}
@@ -1745,7 +1591,7 @@ export function App() {
                 onAddKonWorker={handleAddKonWorker}
                 onBuyTruck={handleBuyTruck}
                 onOpenRazvedka={() => setRazvedkaOpen(true)}
-                onGoToOmbor={() => handleSelectStage('ombor')}
+                onGoToOmbor={() => handleSelectStage('majmua')}
               />
             </>
           )}

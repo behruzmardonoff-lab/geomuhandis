@@ -398,13 +398,7 @@ export function loadGameState(): GameState {
     const parsed = JSON.parse(raw) as Partial<GameState>;
     if (!parsed || typeof parsed !== 'object') return fallback;
 
-    const validStages: StageId[] = ['majmua', 'xarita', 'kon', 'kesish', 'ombor', 'maydalash', 'lab'];
-    const validStage: StageId =
-      (parsed.version ?? 0) < 6
-        ? 'majmua'
-        : parsed.activeStage && validStages.includes(parsed.activeStage)
-          ? parsed.activeStage
-          : 'majmua';
+    const validStage: StageId = parsed.activeStage === 'kon' ? 'kon' : 'majmua';
 
     const validBayIds: ExpandableBayId[] = [
       'kesish_2',
