@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { isComplexRoomUnlocked, LOCKED_BAY_CATALOG } from '../game/bays';
 import { formatMoney, MAX_VISIBLE_TRUCKS } from '../game/state';
-import type { ComplexRoomId, ExpandableBayId, GameState, MineType } from '../game/types';
+import type { ComplexRoomId, ExpandableBayId, GameState } from '../game/types';
 
 export interface ComplexSceneProps {
   state: GameState;
@@ -17,161 +17,147 @@ export interface ComplexSceneProps {
   onTruckDelivery: () => void;
 }
 
-interface RoomLayoutDef {
+interface IndoorRoomDef {
   id: ComplexRoomId;
+  plaqueNumber: string;
   cx: number;
   cz: number;
   w: number;
   d: number;
-  labelWorld: THREE.Vector3;
+  unlockedFloorHex: string;
+  plaquePos: [number, number];
   popupWorld: THREE.Vector3;
-  unlockedLabel: string;
+  bayId?: ExpandableBayId;
 }
 
-const ROOM_LAYOUTS: RoomLayoutDef[] = [
-  // Row 1 — Quarry Edge (Z = -8.0, 4 bays x 3.3 wide)
-  {
-    id: 'razvedka_ofisi',
-    cx: -4.95,
-    cz: -8.0,
-    w: 3.3,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(-4.25, 1.85, -7.25),
-    popupWorld: new THREE.Vector3(-4.95, 1.5, -8.0),
-    unlockedLabel: '🧭 Razvedka',
-  },
-  {
-    id: 'kon_1',
-    cx: -1.65,
-    cz: -8.0,
-    w: 3.3,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(-1.55, 2.6, -8.6),
-    popupWorld: new THREE.Vector3(-1.65, 1.7, -8.0),
-    unlockedLabel: 'Kon #1 (Oltin)',
-  },
-  {
-    id: 'kon_mis',
-    cx: 1.65,
-    cz: -8.0,
-    w: 3.3,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(1.45, 1.8, -7.15),
-    popupWorld: new THREE.Vector3(1.65, 1.7, -8.0),
-    unlockedLabel: 'Kon #2 (Mis)',
-  },
-  {
-    id: 'kon_temir',
-    cx: 4.95,
-    cz: -8.0,
-    w: 3.3,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(3.85, 2.6, -8.6),
-    popupWorld: new THREE.Vector3(4.95, 1.7, -8.0),
-    unlockedLabel: 'Kon #3 (Temir)',
-  },
-
-  // Row 2A — Active Core Spine (Z = -3.25, 3 rooms x 4.4 wide)
+/**
+ * Symmetrical Rectangular Building Footprint: 15.6 × 11.8 units
+ * X ∈ [-7.8, +7.8], Z ∈ [-6.2, +5.6]
+ * - North Row (Z ∈ [-6.2, -1.6], 3 rooms × 5.2 × 4.6): Kesish #1, Omborxona, Maydalash #1
+ * - Central Corridor Band (Z ∈ [-1.6, +1.6], depth 3.2):
+ *     Left Bay [-7.8, -5.6]: Ta’mir ustaxonasi (2.2 × 3.2)
+ *     Wide Central Corridor [-5.6, +5.6]: #4a5560 (11.2 × 3.2) + Qabulxona Entrance [-0.6, +0.6] × [+1.6, +5.6]
+ *     Right Bay [+5.6, +7.8]: Ombor kengaytma (2.2 × 3.2)
+ * - South Row (Z ∈ [+1.6, +5.6], 4 rooms × 3.6 × 4.0): Kesish #2, Laboratoriya #1, Maydalash #2, Lab #2
+ */
+const INDOOR_ROOMS: IndoorRoomDef[] = [
+  // North Row (3 spacious active rooms: 5.2 × 4.6 each)
   {
     id: 'kesish_1',
-    cx: -4.4,
-    cz: -3.25,
-    w: 4.4,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(-4.25, 2.15, -3.35),
-    popupWorld: new THREE.Vector3(-4.4, 1.6, -3.25),
-    unlockedLabel: 'Kesish #1',
+    plaqueNumber: '1',
+    cx: -5.2,
+    cz: -3.9,
+    w: 5.2,
+    d: 4.6,
+    unlockedFloorHex: '#c8bfb0',
+    plaquePos: [-7.15, -3.25],
+    popupWorld: new THREE.Vector3(-5.2, 1.3, -4.5),
   },
   {
     id: 'ombor_1',
+    plaqueNumber: '2',
     cx: 0.0,
-    cz: -3.25,
-    w: 4.4,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(0.0, 2.25, -3.45),
-    popupWorld: new THREE.Vector3(0.0, 1.6, -3.25),
-    unlockedLabel: 'Omborxona',
+    cz: -3.9,
+    w: 5.2,
+    d: 4.6,
+    unlockedFloorHex: '#c4b69e',
+    plaquePos: [-1.95, -3.25],
+    popupWorld: new THREE.Vector3(0.0, 1.3, -3.9),
   },
   {
     id: 'maydalash_1',
-    cx: 4.4,
-    cz: -3.25,
-    w: 4.4,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(4.15, 2.15, -3.35),
-    popupWorld: new THREE.Vector3(4.4, 1.6, -3.25),
-    unlockedLabel: 'Maydalash #1',
+    plaqueNumber: '3',
+    cx: 5.2,
+    cz: -3.9,
+    w: 5.2,
+    d: 4.6,
+    unlockedFloorHex: '#b8bfc7',
+    plaquePos: [3.25, -3.25],
+    popupWorld: new THREE.Vector3(5.2, 1.3, -4.5),
   },
 
-  // Row 2B — Parallel Expandable Side Bays (Z = +1.4, 3 bays x 4.4 wide)
+  // South Row (4 symmetrical rooms: 3.6 × 4.0 each, flanking 1.2 central Qabulxona hall)
   {
     id: 'kesish_2',
-    cx: -4.4,
-    cz: 1.4,
-    w: 4.4,
-    d: 3.2,
-    labelWorld: new THREE.Vector3(-3.95, 1.8, 1.65),
-    popupWorld: new THREE.Vector3(-4.4, 1.5, 1.4),
-    unlockedLabel: 'Kesish #2',
-  },
-  {
-    id: 'ombor_ext',
-    cx: 0.0,
-    cz: 1.4,
-    w: 4.4,
-    d: 3.2,
-    labelWorld: new THREE.Vector3(-0.05, 2.42, 0.75),
-    popupWorld: new THREE.Vector3(0.0, 1.5, 1.4),
-    unlockedLabel: 'Ombor #2',
-  },
-  {
-    id: 'maydalash_2',
-    cx: 4.4,
-    cz: 1.4,
-    w: 4.4,
-    d: 3.2,
-    labelWorld: new THREE.Vector3(3.85, 1.8, 1.75),
-    popupWorld: new THREE.Vector3(4.4, 1.5, 1.4),
-    unlockedLabel: 'Maydalash #2',
-  },
-
-  // Row 3 — South Front Wing (Z = +4.65, 3 rooms x 4.4 wide)
-  {
-    id: 'tamir_ustaxonasi',
-    cx: -4.4,
-    cz: 4.65,
-    w: 4.4,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(-3.45, 1.95, 4.75),
-    popupWorld: new THREE.Vector3(-4.4, 1.5, 4.65),
-    unlockedLabel: 'Ta’mir sexi',
+    plaqueNumber: '5',
+    cx: -6.0,
+    cz: 3.6,
+    w: 3.6,
+    d: 4.0,
+    unlockedFloorHex: '#c8bfb0',
+    plaquePos: [-7.2, 2.85],
+    popupWorld: new THREE.Vector3(-6.0, 1.25, 4.1),
+    bayId: 'kesish_2',
   },
   {
     id: 'lab_1',
-    cx: 0.0,
-    cz: 4.65,
-    w: 4.4,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(0.05, 2.3, 4.25),
-    popupWorld: new THREE.Vector3(0.0, 1.6, 4.65),
-    unlockedLabel: 'Laboratoriya #1',
+    plaqueNumber: '4',
+    cx: -2.4,
+    cz: 3.6,
+    w: 3.6,
+    d: 4.0,
+    unlockedFloorHex: '#dce6ea',
+    plaquePos: [-3.6, 2.85],
+    popupWorld: new THREE.Vector3(-2.4, 1.3, 4.2),
+  },
+  {
+    id: 'maydalash_2',
+    plaqueNumber: '6',
+    cx: 2.4,
+    cz: 3.6,
+    w: 3.6,
+    d: 4.0,
+    unlockedFloorHex: '#b8bfc7',
+    plaquePos: [1.2, 2.85],
+    popupWorld: new THREE.Vector3(2.4, 1.25, 4.1),
+    bayId: 'maydalash_2',
   },
   {
     id: 'lab_2',
-    cx: 4.4,
-    cz: 4.65,
-    w: 4.4,
-    d: 3.3,
-    labelWorld: new THREE.Vector3(3.85, 1.95, 4.75),
-    popupWorld: new THREE.Vector3(4.4, 1.6, 4.65),
-    unlockedLabel: 'Lab #2',
+    plaqueNumber: '7',
+    cx: 6.0,
+    cz: 3.6,
+    w: 3.6,
+    d: 4.0,
+    unlockedFloorHex: '#dce6ea',
+    plaquePos: [4.8, 2.85],
+    popupWorld: new THREE.Vector3(6.0, 1.25, 4.1),
+    bayId: 'lab_2',
+  },
+
+  // Symmetrical Corridor-End Utility Bays (2.2 × 3.2 each)
+  {
+    id: 'tamir_ustaxonasi',
+    plaqueNumber: '8',
+    cx: -6.7,
+    cz: 0.0,
+    w: 2.2,
+    d: 3.2,
+    unlockedFloorHex: '#c2c8ce',
+    plaquePos: [-7.25, -0.85],
+    popupWorld: new THREE.Vector3(-6.7, 1.2, 0.0),
+    bayId: 'tamir_ustaxonasi',
+  },
+  {
+    id: 'ombor_ext',
+    plaqueNumber: '9',
+    cx: 6.7,
+    cz: 0.0,
+    w: 2.2,
+    d: 3.2,
+    unlockedFloorHex: '#c4b69e',
+    plaquePos: [7.25, -0.85],
+    popupWorld: new THREE.Vector3(6.7, 1.2, 0.0),
+    bayId: 'ombor_ext',
   },
 ];
 
-interface HallwayWorker {
+interface CapsuleWorker {
   group: THREE.Group;
   leftLeg: THREE.Mesh;
   rightLeg: THREE.Mesh;
+  leftArm: THREE.Mesh;
+  rightArm: THREE.Mesh;
   waypoints: THREE.Vector3[];
   segIdx: number;
   segT: number;
@@ -180,21 +166,16 @@ interface HallwayWorker {
   requiredBay?: ExpandableBayId;
 }
 
-interface RoadTruck {
+interface DeliveryTruck {
   group: THREE.Group;
   wheels: THREE.Mesh[];
+  cargoCrate: THREE.Mesh;
   x: number;
   dir: 1 | -1;
   z: number;
   speed: number;
-}
-
-interface BeltPacket {
-  mesh: THREE.Mesh;
-  start: THREE.Vector3;
-  end: THREE.Vector3;
-  t: number;
-  speed: number;
+  dockPause: number;
+  unloadedThisTrip: boolean;
 }
 
 interface PuffParticle {
@@ -204,30 +185,25 @@ interface PuffParticle {
   maxLife: number;
 }
 
-function createConcreteTileTexture(): THREE.CanvasTexture {
-  const size = 512;
+function createTiledFloorTexture(
+  baseHex: string,
+  seamHex: string,
+  tiles = 6
+): THREE.CanvasTexture {
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#8c8f91';
+  ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, size, size);
 
-  const count = 8;
-  const tile = size / count;
-  for (let gx = 0; gx < count; gx++) {
-    for (let gy = 0; gy < count; gy++) {
-      const s = 137 + ((gx * 7 + gy * 13) % 9) - 4;
-      ctx.fillStyle = `rgb(${s + 2}, ${s + 1}, ${s - 1})`;
-      ctx.fillRect(gx * tile + 1.5, gy * tile + 1.5, tile - 3, tile - 3);
-    }
-  }
-
-  ctx.strokeStyle = 'rgba(62, 68, 74, 0.55)';
+  const step = size / tiles;
+  ctx.strokeStyle = seamHex;
   ctx.lineWidth = 2;
-  for (let i = 0; i <= count; i++) {
-    const p = i * tile;
+  for (let i = 0; i <= tiles; i++) {
+    const p = Math.round(i * step);
     ctx.beginPath();
     ctx.moveTo(p, 0);
     ctx.lineTo(p, size);
@@ -239,193 +215,99 @@ function createConcreteTileTexture(): THREE.CanvasTexture {
   }
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 4);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
   return tex;
 }
 
-function createDesertApronTexture(): THREE.CanvasTexture {
+function createPlaqueTexture(numText: string): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Neat rounded walnut/brass square plaque
+  ctx.fillStyle = 'rgba(74, 52, 37, 0.88)';
+  ctx.beginPath();
+  ctx.roundRect(10, 10, size - 20, size - 20, 22);
+  ctx.fill();
+
+  ctx.strokeStyle = '#d9b36c';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, size - 20, size - 20, 22);
+  ctx.stroke();
+
+  ctx.fillStyle = '#fbf2df';
+  ctx.font = '800 62px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(numText, size / 2, size / 2 + 3);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createLockedPriceFloorTexture(priceText: string, affordable: boolean): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#c49a6c';
-  ctx.fillRect(0, 0, size, size);
+  ctx.clearRect(0, 0, size, size);
 
-  let seed = 5147;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-  for (let i = 0; i < 42; i++) {
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(218, 182, 134, 0.24)' : 'rgba(143, 109, 74, 0.2)';
-    ctx.beginPath();
-    ctx.arc(rand() * size, rand() * size, 20 + rand() * 55, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (let i = 0; i < 3600; i++) {
-    const a = 0.05 + rand() * 0.08;
-    ctx.fillStyle = rand() > 0.5 ? `rgba(248, 224, 188, ${a})` : `rgba(104, 74, 48, ${a})`;
-    ctx.fillRect(rand() * size, rand() * size, 2, 2);
-  }
+  // Subtle floor boundary dashed card painted directly on dark room floor
+  ctx.strokeStyle = affordable ? 'rgba(110, 231, 183, 0.42)' : 'rgba(226, 232, 240, 0.18)';
+  ctx.lineWidth = 7;
+  ctx.setLineDash([20, 14]);
+  ctx.beginPath();
+  ctx.roundRect(28, 28, size - 56, size - 56, 44);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Crisp single-line price text painted directly below the 3D flat padlock mesh
+  ctx.fillStyle = affordable ? '#6ee7b7' : '#f6cf73';
+  ctx.font = '800 92px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(priceText, size / 2, 332);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function createEmeraldBeltTexture(): THREE.CanvasTexture {
-  const w = 128;
-  const h = 128;
+function createDockStencilTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 192;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#2e8b57';
+  ctx.fillStyle = '#5c636b';
   ctx.fillRect(0, 0, w, h);
-  for (let x = 0; x < w; x += 32) {
-    ctx.fillStyle = '#236d43';
-    ctx.fillRect(x, 0, 8, h);
-    ctx.fillStyle = '#3ca46a';
-    ctx.fillRect(x + 8, 0, 4, h);
-  }
-  ctx.strokeStyle = 'rgba(212, 250, 226, 0.34)';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(46, 28);
-  ctx.lineTo(74, 64);
-  ctx.lineTo(46, 100);
-  ctx.stroke();
+
+  // Safety yellow diagonal border stripes
+  ctx.strokeStyle = '#f2b830';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(10, 10, w - 20, h - 20);
+
+  ctx.fillStyle = 'rgba(248, 217, 138, 0.88)';
+  ctx.font = '800 44px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('YUK QABUL', w / 2, h / 2 + 2);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-function createMiniWorker(
-  mats: {
-    helmet: THREE.Material;
-    skin: THREE.Material;
-    overalls: THREE.Material;
-    coat: THREE.Material;
-    cargo: THREE.Material;
-  },
-  isLabCoat: boolean,
-  waypoints: THREE.Vector3[],
-  startT: number,
-  requiredBay?: ExpandableBayId
-): HallwayWorker {
-  const g = new THREE.Group();
-  const bodyMat = isLabCoat ? mats.coat : mats.overalls;
-
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.18, 4, 8), bodyMat);
-  torso.position.y = 0.42;
-  torso.castShadow = true;
-  g.add(torso);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), mats.skin);
-  head.position.y = 0.67;
-  head.castShadow = true;
-  g.add(head);
-
-  const hat = new THREE.Mesh(
-    new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    mats.helmet
-  );
-  hat.position.y = 0.71;
-  hat.castShadow = true;
-  g.add(hat);
-
-  const legGeo = new THREE.CapsuleGeometry(0.048, 0.13, 4, 6);
-  const leftLeg = new THREE.Mesh(legGeo, mats.overalls);
-  leftLeg.position.set(-0.06, 0.17, 0);
-  g.add(leftLeg);
-  const rightLeg = new THREE.Mesh(legGeo, mats.overalls);
-  rightLeg.position.set(0.06, 0.17, 0);
-  g.add(rightLeg);
-
-  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.2), mats.cargo);
-  crate.position.set(0, 0.44, 0.19);
-  crate.castShadow = true;
-  g.add(crate);
-
-  g.position.copy(waypoints[0]);
-
-  return {
-    group: g,
-    leftLeg,
-    rightLeg,
-    waypoints,
-    segIdx: 0,
-    segT: startT,
-    speed: 0.48 + Math.random() * 0.14,
-    bobOffset: Math.random() * Math.PI * 2,
-    requiredBay,
-  };
-}
-
-function createHaulTruckMesh(mats: {
-  yellow: THREE.Material;
-  gunmetal: THREE.Material;
-  glass: THREE.Material;
-  wheel: THREE.Material;
-  oak: THREE.Material;
-}): { group: THREE.Group; wheels: THREE.Mesh[] } {
-  const g = new THREE.Group();
-
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.16, 1.28), mats.gunmetal);
-  chassis.position.y = 0.22;
-  chassis.castShadow = true;
-  g.add(chassis);
-
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.44), mats.yellow);
-  cab.position.set(0, 0.48, 0.38);
-  cab.castShadow = true;
-  g.add(cab);
-
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.22, 0.05), mats.glass);
-  windshield.position.set(0, 0.54, 0.6);
-  g.add(windshield);
-
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.74), mats.yellow);
-  bed.position.set(0, 0.45, -0.25);
-  bed.castShadow = true;
-  g.add(bed);
-
-  const cargo = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.22, 0.58), mats.oak);
-  cargo.position.set(0, 0.64, -0.25);
-  cargo.castShadow = true;
-  g.add(cargo);
-
-  const wheels: THREE.Mesh[] = [];
-  const wheelGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.11, 10);
-  wheelGeo.rotateZ(Math.PI / 2);
-  for (const [wx, wz] of [
-    [-0.35, 0.38],
-    [0.35, 0.38],
-    [-0.35, -0.38],
-    [0.35, -0.38],
-  ]) {
-    const w = new THREE.Mesh(wheelGeo, mats.wheel);
-    w.position.set(wx, 0.15, wz);
-    w.castShadow = true;
-    g.add(w);
-    wheels.push(w);
-  }
-
-  return { group: g, wheels };
 }
 
 export function ComplexScene({
@@ -439,9 +321,7 @@ export function ComplexScene({
   onLabProduced,
   onTruckDelivery,
 }: ComplexSceneProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const badgeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef({
     state,
     selectedRoomId,
@@ -469,28 +349,25 @@ export function ComplexScene({
     const container = containerRef.current;
     if (!container) return;
 
-    // --- Renderer Setup (Locked Visual Standard) ---
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
+    const disposableTextures: THREE.Texture[] = [];
+
+    // --- Renderer: Clean, Bright Daylight Isometric Standard ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#3b434f');
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    // --- Slate Backdrop (#3b434f) ---
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#3b434f');
-    scene.fog = new THREE.Fog('#3b434f', 78, 140);
-
-    // --- Responsive Isometric Cutaway Camera + Touch Pan & Pinch-Zoom ---
+    // --- Isometric Camera & Clamped Touch Pan / Pinch-Zoom ---
     const camera = new THREE.PerspectiveCamera(
-      40,
+      44,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       180
@@ -501,11 +378,11 @@ export function ComplexScene({
     controls.enablePan = true;
     controls.screenSpacePanning = false;
     controls.minPolarAngle = 0.45;
-    controls.maxPolarAngle = 1.05;
-    controls.minAzimuthAngle = -0.38;
-    controls.maxAzimuthAngle = 0.58;
-    controls.minDistance = 12;
-    controls.maxDistance = 46;
+    controls.maxPolarAngle = 1.0;
+    controls.minAzimuthAngle = -0.35;
+    controls.maxAzimuthAngle = 0.35;
+    controls.minDistance = 13;
+    controls.maxDistance = 54;
     controls.touches = {
       ONE: THREE.TOUCH.PAN,
       TWO: THREE.TOUCH.DOLLY_ROTATE,
@@ -516,8 +393,8 @@ export function ComplexScene({
       RIGHT: THREE.MOUSE.ROTATE,
     };
 
-    const overviewTarget = new THREE.Vector3(0.0, 0.2, 0.25);
-    const overviewOffset = new THREE.Vector3(2.3, 28.6, 25.8);
+    const overviewTarget = new THREE.Vector3(0.0, 0.15, 0.85);
+    const overviewOffset = new THREE.Vector3(0.35, 31.4, 30.2);
 
     const updateOverviewFraming = () => {
       const w = container.clientWidth;
@@ -525,17 +402,18 @@ export function ComplexScene({
       const aspect = w / h;
       camera.aspect = aspect;
       if (aspect < 0.72) {
-        camera.fov = 44;
-        overviewOffset.set(2.2, 28.6, 25.8);
-        controls.maxDistance = 46;
+        // Mobile portrait (390x844): frame entire 15.6-wide symmetrical building cleanly
+        camera.fov = 45;
+        overviewOffset.set(0.35, 31.4, 30.2);
+        controls.maxDistance = 54;
       } else if (aspect < 1.1) {
         camera.fov = 38;
-        overviewOffset.set(2.4, 23.5, 21.5);
-        controls.maxDistance = 40;
+        overviewOffset.set(0.35, 24.0, 22.5);
+        controls.maxDistance = 44;
       } else {
-        camera.fov = 35;
-        overviewOffset.set(2.4, 21.5, 19.8);
-        controls.maxDistance = 38;
+        camera.fov = 34;
+        overviewOffset.set(0.35, 20.8, 19.4);
+        controls.maxDistance = 40;
       }
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -546,7 +424,6 @@ export function ComplexScene({
     camera.position.copy(overviewTarget).add(overviewOffset);
     controls.update();
 
-    // Smooth camera focus state when tapping rooms
     const desiredTarget = overviewTarget.clone();
     const desiredOffset = overviewOffset.clone();
     let cameraEasing = false;
@@ -557,1006 +434,1414 @@ export function ComplexScene({
     };
     controls.addEventListener('start', cancelAutoEase);
 
-    // --- Balanced Warm Sun + Soft Hemisphere Fill Lighting ---
-    const ambientLight = new THREE.AmbientLight(0xf3eadb, 0.38);
+    // --- Bright, Inviting Daylight Lighting (Zero Harsh Black Shadows) ---
+    const ambientLight = new THREE.AmbientLight(0xfff8ee, 0.42);
     scene.add(ambientLight);
-    const hemiLight = new THREE.HemisphereLight(0xe6f2ff, 0x7c7062, 0.82);
+
+    const hemiLight = new THREE.HemisphereLight(0xf0f7ff, 0xb8a892, 0.75);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff3dc, 1.78);
-    sunLight.position.set(13, 24, 14);
+    const sunLight = new THREE.DirectionalLight(0xfff3dc, 1.5);
+    sunLight.position.set(13, 25, 16);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
-    sunLight.shadow.camera.near = 4;
-    sunLight.shadow.camera.far = 62;
-    const sd = 13.8;
-    sunLight.shadow.camera.left = -sd;
-    sunLight.shadow.camera.right = sd;
-    sunLight.shadow.camera.top = sd;
-    sunLight.shadow.camera.bottom = -sd;
-    sunLight.shadow.bias = -0.0005;
-    sunLight.shadow.normalBias = 0.035;
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 65;
+    const sc = 13.5;
+    sunLight.shadow.camera.left = -sc;
+    sunLight.shadow.camera.right = sc;
+    sunLight.shadow.camera.top = sc;
+    sunLight.shadow.camera.bottom = -sc;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.02;
     scene.add(sunLight);
 
-    const skyRim = new THREE.DirectionalLight(0x9ed4f5, 0.52);
-    skyRim.position.set(-12, 10, -8);
-    scene.add(skyRim);
+    // --- 1. Exterior Yard (#a89f91), Sidewalk Curb, Qabulxona Dock, Asphalt Street & Stylized Trees ---
+    const yardTex = createTiledFloorTexture('#a89f91', '#9a9082', 8);
+    yardTex.repeat.set(6, 5);
+    disposableTextures.push(yardTex);
 
-    // --- Procedural Textures & Palette Materials ---
-    const concreteTex = createConcreteTileTexture();
-    const desertTex = createDesertApronTexture();
-    const beltTex = createEmeraldBeltTexture();
-
-    const desertMat = new THREE.MeshStandardMaterial({ map: desertTex, roughness: 0.94, metalness: 0.02 });
-    const concreteMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.86, metalness: 0.03 });
-    const labFloorMat = new THREE.MeshStandardMaterial({ color: 0xc8d1d9, roughness: 0.72, metalness: 0.05 });
-    const quarryPadMat = new THREE.MeshStandardMaterial({ color: 0xc49a6c, roughness: 0.92 });
-    const cliffMat = new THREE.MeshStandardMaterial({ color: 0x8f6d4a, roughness: 0.94 });
-    const cliffDarkMat = new THREE.MeshStandardMaterial({ color: 0x6b5035, roughness: 0.94 });
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x696c70, roughness: 0.88 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x767f89, roughness: 0.85 });
-    const tealWallMat = new THREE.MeshStandardMaterial({ color: 0x2c7a7b, roughness: 0.52, metalness: 0.14 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x55606e, roughness: 0.54, metalness: 0.26 });
-    const gunmetalMat = new THREE.MeshStandardMaterial({ color: 0x3d4652, roughness: 0.52, metalness: 0.3 });
-    const stainlessMat = new THREE.MeshStandardMaterial({ color: 0xd5dfe8, roughness: 0.28, metalness: 0.56 });
-    const beltMat = new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.7, metalness: 0.06 });
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf7b724, roughness: 0.38, metalness: 0.12 });
-    const safetyDashMat = new THREE.MeshStandardMaterial({ color: 0xf5b82e, roughness: 0.55 });
-    const orangeOvenMat = new THREE.MeshStandardMaterial({ color: 0xe86a24, roughness: 0.5, metalness: 0.14 });
-    const ovenGlowMat = new THREE.MeshStandardMaterial({
-      color: 0xffae34,
-      emissive: 0xff8c1a,
-      emissiveIntensity: 1.5,
-      roughness: 0.3,
-    });
-    const oakMat = new THREE.MeshStandardMaterial({ color: 0xb87b3b, roughness: 0.78 });
-    const cobaltMat = new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.48, metalness: 0.16 });
-    const redToolMat = new THREE.MeshStandardMaterial({ color: 0xd9483b, roughness: 0.48, metalness: 0.18 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x6e7378, roughness: 0.9 });
-    const pouchMat = new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.74 });
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x87daf5,
-      emissive: 0x4db8e6,
-      emissiveIntensity: 0.42,
-      transparent: true,
-      opacity: 0.65,
-      roughness: 0.15,
-    });
-    const lockedShadeMat = new THREE.MeshStandardMaterial({
-      color: 0x181e26,
-      transparent: true,
-      opacity: 0.64,
-      roughness: 0.95,
-    });
-    const lockedFloorMat = new THREE.MeshStandardMaterial({ color: 0x353c46, roughness: 0.94 });
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x2c323a, roughness: 0.9 });
-    const scrubMat = new THREE.MeshStandardMaterial({ color: 0x6c8c53, roughness: 0.92 });
-
-    const workerMats = {
-      helmet: new THREE.MeshStandardMaterial({ color: 0xffd026, roughness: 0.35 }),
-      skin: new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.7 }),
-      overalls: new THREE.MeshStandardMaterial({ color: 0x2f75c4, roughness: 0.75 }),
-      coat: new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.72 }),
-      cargo: oakMat,
-    };
-
-    // --- 1. Sunlit Desert Outer Plinth & Front Haul Road ---
-    const apronW = 15.0;
-    const apronD = 21.4;
-    const desertSlab = new THREE.Mesh(new THREE.BoxGeometry(apronW, 0.68, apronD), [
-      cliffMat,
-      cliffMat,
-      desertMat,
-      cliffDarkMat,
-      cliffMat,
-      cliffMat,
-    ]);
-    desertSlab.position.set(0, -0.36, 0.1);
-    desertSlab.receiveShadow = true;
-    scene.add(desertSlab);
-
-    const baseBevel = new THREE.Mesh(
-      new THREE.BoxGeometry(apronW + 0.28, 0.18, apronD + 0.28),
-      gunmetalMat
+    const yardSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(22.4, 0.3, 19.2),
+      new THREE.MeshStandardMaterial({ map: yardTex, roughness: 0.9 })
     );
-    baseBevel.position.set(0, -0.78, 0.1);
-    scene.add(baseBevel);
+    yardSlab.position.set(0, -0.15, 1.2);
+    yardSlab.receiveShadow = true;
+    scene.add(yardSlab);
 
-    // Concrete industrial foundation pad under Rows 2 & 3 (X in -6.65..+6.65, Z in -6.3..+6.35)
-    const factoryFloor = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.08, 12.65), concreteMat);
-    factoryFloor.position.set(0, 0.02, 0.025);
-    factoryFloor.receiveShadow = true;
-    scene.add(factoryFloor);
+    // Building concrete foundation plinth (exact 15.88 × 12.08 trim under 15.6 × 11.8 building)
+    const foundationMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(15.86, 0.08, 12.06),
+      new THREE.MeshStandardMaterial({ color: '#82796c', roughness: 0.85 })
+    );
+    foundationMesh.position.set(0, 0.02, -0.3);
+    foundationMesh.receiveShadow = true;
+    scene.add(foundationMesh);
 
-    // Quarry sandstone ground pad under Row 1 (Z in -9.65..-6.3)
-    const quarryGround = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.1, 3.35), quarryPadMat);
-    quarryGround.position.set(0, 0.03, -7.975);
-    quarryGround.receiveShadow = true;
-    scene.add(quarryGround);
+    // Front sidewalk & raised curb (Z ∈ [+5.6, +6.95])
+    const sidewalkMat = new THREE.MeshStandardMaterial({ color: '#cfc8bc', roughness: 0.86 });
+    const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.07, 1.35), sidewalkMat);
+    sidewalk.position.set(0, 0.035, 6.275);
+    sidewalk.receiveShadow = true;
+    scene.add(sidewalk);
 
-    // Terraced sandstone rock cliffs along the North Quarry Edge (Z = -9.9)
-    const cliffBack = new THREE.Mesh(new THREE.BoxGeometry(13.6, 1.45, 0.85), cliffMat);
-    cliffBack.position.set(0, 0.72, -9.85);
-    cliffBack.castShadow = true;
-    cliffBack.receiveShadow = true;
-    scene.add(cliffBack);
-    const cliffPeakL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.9, 0.65), cliffDarkMat);
-    cliffPeakL.position.set(-3.1, 1.85, -9.95);
-    cliffPeakL.castShadow = true;
-    scene.add(cliffPeakL);
-    const cliffPeakR = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.8, 0.65), cliffDarkMat);
-    cliffPeakR.position.set(3.4, 1.8, -9.95);
-    cliffPeakR.castShadow = true;
-    scene.add(cliffPeakR);
+    const curbMat = new THREE.MeshStandardMaterial({ color: '#b6afa2', roughness: 0.82 });
+    const frontCurb = new THREE.Mesh(new THREE.BoxGeometry(22.4, 0.09, 0.16), curbMat);
+    frontCurb.position.set(0, 0.045, 6.95);
+    frontCurb.receiveShadow = true;
+    scene.add(frontCurb);
 
-    // Front Sunlit Asphalt/Gravel Haul Road (Z = +8.55) + Loading Apron (Z = +7.05)
-    const loadingApron = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.06, 1.35), concreteMat);
-    loadingApron.position.set(0, 0.02, 7.05);
-    loadingApron.receiveShadow = true;
-    scene.add(loadingApron);
+    // Asphalt road in front (Z ∈ [+6.95, +9.45]) + painted lane dashes
+    const asphaltRoad = new THREE.Mesh(
+      new THREE.BoxGeometry(22.4, 0.04, 2.5),
+      new THREE.MeshStandardMaterial({ color: '#353b43', roughness: 0.92 })
+    );
+    asphaltRoad.position.set(0, 0.02, 8.2);
+    asphaltRoad.receiveShadow = true;
+    scene.add(asphaltRoad);
 
-    const frontRoad = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.05, 1.55), roadMat);
-    frontRoad.position.set(0, 0.025, 8.65);
-    frontRoad.receiveShadow = true;
-    scene.add(frontRoad);
+    const southCurb = new THREE.Mesh(new THREE.BoxGeometry(22.4, 0.09, 0.22), curbMat);
+    southCurb.position.set(0, 0.045, 9.52);
+    southCurb.receiveShadow = true;
+    scene.add(southCurb);
 
-    for (let dx = -6.0; dx <= 6.0; dx += 1.5) {
-      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.06, 0.1), safetyDashMat);
-      dash.position.set(dx, 0.032, 8.65);
+    const dashMat = new THREE.MeshStandardMaterial({ color: '#f1c644', roughness: 0.65 });
+    const dashGeo = new THREE.BoxGeometry(0.95, 0.015, 0.11);
+    for (let dx = -9.5; dx <= 9.5; dx += 2.1) {
+      const dash = new THREE.Mesh(dashGeo, dashMat);
+      dash.position.set(dx, 0.048, 8.2);
       scene.add(dash);
     }
 
-    // Parked Yellow Haul Trucks & Stacked Pallets at Front Loading Dock
-    const truckMats = {
-      yellow: yellowMat,
-      gunmetal: gunmetalMat,
-      glass: glassMat,
-      wheel: wheelMat,
-      oak: oakMat,
-    };
-    const parkedTruckL = createHaulTruckMesh(truckMats);
-    parkedTruckL.group.position.set(-5.15, 0.04, 7.25);
-    parkedTruckL.group.rotation.y = 0.25;
-    scene.add(parkedTruckL.group);
+    // Front Qabulxona / Yuk qabul loading dock pad (X ∈ [-1.45, +1.45], Z ∈ [+5.65, +6.82])
+    const dockTex = createDockStencilTexture();
+    disposableTextures.push(dockTex);
+    const dockPad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.7, 1.05),
+      new THREE.MeshStandardMaterial({ map: dockTex, roughness: 0.85 })
+    );
+    dockPad.rotation.x = -Math.PI / 2;
+    dockPad.position.set(0, 0.076, 6.24);
+    dockPad.receiveShadow = true;
+    scene.add(dockPad);
 
-    const parkedTruckR = createHaulTruckMesh(truckMats);
-    parkedTruckR.group.position.set(5.15, 0.04, 7.25);
-    parkedTruckR.group.rotation.y = -0.25;
-    scene.add(parkedTruckR.group);
+    // Oak shipping pallet + incoming raw core crates at Qabulxona
+    const oakMat = new THREE.MeshStandardMaterial({ color: '#b87b3b', roughness: 0.78 });
+    const dockPallet = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.56), oakMat);
+    dockPallet.position.set(-0.92, 0.11, 6.24);
+    dockPallet.castShadow = true;
+    scene.add(dockPallet);
 
-    // Safety bollards & desert boulders on perimeter
-    for (const bx of [-2.4, -1.3, 1.3, 2.4]) {
-      const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.45, 8), yellowMat);
-      bol.position.set(bx, 0.25, 6.45);
-      bol.castShadow = true;
-      scene.add(bol);
-    }
-    const rockGeo = new THREE.DodecahedronGeometry(0.32, 0);
-    for (const [rx, rz] of [
-      [-7.0, -9.2],
-      [7.0, -9.0],
-      [-7.0, 9.9],
-      [7.0, 9.9],
-    ]) {
-      const r = new THREE.Mesh(rockGeo, cliffDarkMat);
-      r.position.set(rx, 0.18, rz);
-      r.scale.set(1.2, 0.7, 1.0);
-      scene.add(r);
-    }
-    const bushGeo = new THREE.DodecahedronGeometry(0.22, 0);
-    for (const [sx, sz] of [
-      [-6.9, -3.5],
-      [6.9, 1.2],
-      [-3.5, 9.95],
-      [3.6, 9.95],
-    ]) {
-      const bush = new THREE.Mesh(bushGeo, scrubMat);
-      bush.position.set(sx, 0.14, sz);
-      bush.scale.set(1.2, 0.7, 1.2);
-      scene.add(bush);
-    }
+    const dockCrateA = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.2, 0.24),
+      new THREE.MeshStandardMaterial({ color: '#cfa065', roughness: 0.75 })
+    );
+    dockCrateA.position.set(-1.05, 0.25, 6.24);
+    dockCrateA.castShadow = true;
+    scene.add(dockCrateA);
 
-    // --- 2. Cutaway Partition Walls & Doorways (Low-Poly Tycoon Cutaway Wall Height = 1.65) ---
-    const wallH = 1.62;
-    const wallT = 0.16;
-    const addCutawayWall = (
-      x: number,
-      z: number,
-      w: number,
-      dLen: number,
-      mat: THREE.Material = wallMat
-    ) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, dLen), mat);
-      m.position.set(x, wallH / 2 + 0.04, z);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      scene.add(m);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.09, dLen + 0.03), steelMat);
-      cap.position.set(x, wallH + 0.08, z);
-      scene.add(cap);
-    };
+    const dockCrateB = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.2, 0.24),
+      new THREE.MeshStandardMaterial({ color: '#c49256', roughness: 0.75 })
+    );
+    dockCrateB.position.set(-0.74, 0.25, 6.24);
+    dockCrateB.castShadow = true;
+    scene.add(dockCrateB);
 
-    // Outer West & East Factory Perimeter Cutaway Walls
-    addCutawayWall(-6.6, 0.025, wallT, 12.65);
-    addCutawayWall(6.6, 0.025, wallT, 12.65);
-
-    // North Factory Wall at Z = -6.3 (with open doorways into Quarry Hallway)
-    for (const segX of [-5.5, -2.9, 0.0, 2.9, 5.5]) {
-      addCutawayWall(segX, -6.3, 1.9, wallT);
-    }
-
-    // Quarry Bay Dividers on Row 1 (Z in -9.6..-6.5)
-    for (const qx of [-3.3, 0.0, 3.3]) {
-      addCutawayWall(qx, -8.1, wallT, 2.8, cliffMat);
-    }
-
-    // Row 2A North Wall at Z = -4.9 (with hallway doorways) & South Wall at Z = -1.6
-    for (const segX of [-5.7, -3.1, -1.3, 1.3, 3.1, 5.7]) {
-      addCutawayWall(segX, -4.9, 1.5, wallT);
-      addCutawayWall(segX, -1.6, 1.5, wallT);
-    }
-    // Vertical partitions between Kesish #1 | Omborxona | Maydalash #1 (with conveyor doorways!)
-    for (const px of [-2.2, 2.2]) {
-      addCutawayWall(px, -4.25, wallT, 1.15);
-      addCutawayWall(px, -2.25, wallT, 1.15);
-    }
-
-    // Row 2B North Wall at Z = -0.2 & South Wall at Z = +3.0 (with hallway doorways)
-    for (const segX of [-5.7, -3.1, -1.3, 1.3, 3.1, 5.7]) {
-      addCutawayWall(segX, -0.2, 1.5, wallT);
-      addCutawayWall(segX, 3.0, 1.5, wallT, tealWallMat);
-    }
-    for (const px of [-2.2, 2.2]) {
-      addCutawayWall(px, 0.55, wallT, 1.35);
-      addCutawayWall(px, 2.25, wallT, 1.35);
-    }
-
-    // Row 3 South Front Cutaway Wall (low sill wall H = 0.72 so front Lab & bays stay wide open!)
-    const frontSill = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.62, wallT), tealWallMat);
-    frontSill.position.set(0, 0.35, 6.3);
-    frontSill.castShadow = true;
-    scene.add(frontSill);
-    for (const px of [-2.2, 2.2]) {
-      addCutawayWall(px, 3.9, wallT, 1.6, tealWallMat);
-      addCutawayWall(px, 5.6, wallT, 1.2, tealWallMat);
-    }
-
-    // Hallway yellow dashed safety lanes (North Hallway Z = -5.6 & Central Hallway Z = -0.9)
-    for (const hz of [-5.6, -0.9]) {
-      for (let hx = -5.6; hx <= 5.6; hx += 0.95) {
-        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.02, 0.07), safetyDashMat);
-        dash.position.set(hx, 0.068, hz);
-        scene.add(dash);
-      }
-    }
-
-    // --- 3. Connected Emerald Conveyor Network Across All Stages ---
-    const addConveyor = (x: number, z: number, w: number, dLen: number) => {
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.14, dLen + 0.08), steelMat);
-      frame.position.set(x, 0.36, z);
-      frame.castShadow = true;
-      scene.add(frame);
-      const belt = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, dLen), beltMat);
-      belt.position.set(x, 0.44, z);
-      scene.add(belt);
-    };
-    // Kon #1 -> North Hallway -> Kesish #1
-    addConveyor(-3.1, -5.9, 3.3, 0.42);
-    addConveyor(-4.5, -5.1, 0.42, 1.9);
-    // Kesish #1 -> Central Omborxona
-    addConveyor(-2.3, -3.25, 3.8, 0.44);
-    // Omborxona <=> Maydalash #1 (two-way parallel emerald conveyors!)
-    addConveyor(2.3, -3.65, 3.8, 0.36);
-    addConveyor(2.3, -2.85, 3.8, 0.36);
-    // Central Omborxona -> Straight South through Central Hallway & Ombor aisle -> Laboratoriya #1
-    addConveyor(0.0, 0.75, 0.46, 5.6);
-
-    // --- 4. Room Interiors (Unlocked Active Machines + Expandable Locked Side Bays) ---
-    interface DynamicRoomVisual {
-      activeGroup: THREE.Group;
-      lockedGroup: THREE.Group;
-      spinners: THREE.Object3D[];
-      plungers: THREE.Object3D[];
-    }
-    const roomVisuals: Record<string, DynamicRoomVisual> = {};
-
-    const buildLockedCover = (cx: number, cz: number, w: number, dLen: number): THREE.Group => {
-      const g = new THREE.Group();
-      const darkFloor = new THREE.Mesh(new THREE.BoxGeometry(w - 0.24, 0.04, dLen - 0.24), lockedFloorMat);
-      darkFloor.position.set(cx, 0.065, cz);
-      g.add(darkFloor);
-
-      // Tarp-covered crate silhouettes inside locked room
-      const crateA = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.85), gunmetalMat);
-      crateA.position.set(cx - 0.65, 0.38, cz - 0.2);
-      g.add(crateA);
-      const crateB = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.52, 0.75), gunmetalMat);
-      crateB.position.set(cx + 0.65, 0.32, cz + 0.25);
-      g.add(crateB);
-
-      // Semi-transparent dark cutaway roof veil
-      const shade = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 1.35, dLen - 0.2), lockedShadeMat);
-      shade.position.set(cx, 0.78, cz);
-      g.add(shade);
-      scene.add(g);
-      return g;
-    };
-
-    // Helper: Build a compact yellow Drill Rig inside a Kon bay
-    const populateKonBay = (
-      id: ComplexRoomId,
-      cx: number,
-      cz: number,
-      oreColorHex: number,
-      alwaysUnlocked: boolean
-    ) => {
-      const activeGroup = new THREE.Group();
-      const spinners: THREE.Object3D[] = [];
-      const plungers: THREE.Object3D[] = [];
-
-      // Sparkling ore vein nodules on cliff behind bay
-      const veinMat = new THREE.MeshStandardMaterial({
-        color: oreColorHex,
-        emissive: oreColorHex,
-        emissiveIntensity: 0.28,
-        roughness: 0.35,
-        metalness: 0.4,
-      });
-      for (const ox of [-0.85, 0.0, 0.85]) {
-        const v = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), veinMat);
-        v.position.set(cx + ox, 0.72, -9.35);
-        activeGroup.add(v);
-      }
-
-      // Yellow low-poly drill rig
-      const rigBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 1.05), yellowMat);
-      rigBase.position.set(cx - 0.35, 0.24, cz - 0.25);
-      rigBase.castShadow = true;
-      activeGroup.add(rigBase);
-
-      const mast = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.05, 0.22), steelMat);
-      mast.position.set(cx - 0.35, 1.12, cz + 0.18);
-      mast.castShadow = true;
-      activeGroup.add(mast);
-
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.26, 0.32), yellowMat);
-      head.position.set(cx - 0.35, 1.45, cz + 0.22);
-      activeGroup.add(head);
-      plungers.push(head);
-
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.45, 8), stainlessMat);
-      rod.position.set(cx - 0.35, 0.82, cz + 0.22);
-      activeGroup.add(rod);
-      spinners.push(rod);
-
-      // Markirovka logging table & core crates
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.55), oakMat);
-      bench.position.set(cx + 0.82, 0.34, cz + 0.42);
-      bench.castShadow = true;
-      activeGroup.add(bench);
-
-      scene.add(activeGroup);
-      const lockedGroup = alwaysUnlocked ? new THREE.Group() : buildLockedCover(cx, cz, 3.3, 3.3);
-      roomVisuals[id] = { activeGroup, lockedGroup, spinners, plungers };
-    };
-
-    populateKonBay('kon_1', -1.65, -8.0, 0xf5b82e, true);
-    populateKonBay('kon_mis', 1.65, -8.0, 0xea7b3c, false);
-    populateKonBay('kon_temir', 4.95, -8.0, 0x7da6c7, false);
-
-    // Razvedka Ofisi (Row 1 Left)
-    {
-      const cx = -4.95;
-      const cz = -8.0;
-      const activeGroup = new THREE.Group();
-      const spinners: THREE.Object3D[] = [];
-
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.05, 3.0), concreteMat);
-      floor.position.set(cx, 0.07, cz);
-      activeGroup.add(floor);
-
-      // Holographic geological map table
-      const mapTable = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.62, 1.05), steelMat);
-      mapTable.position.set(cx, 0.38, cz + 0.15);
-      mapTable.castShadow = true;
-      activeGroup.add(mapTable);
-      const holoMap = new THREE.Mesh(
-        new THREE.BoxGeometry(1.15, 0.08, 0.85),
-        new THREE.MeshStandardMaterial({
-          color: 0x34d399,
-          emissive: 0x10b981,
-          emissiveIntensity: 0.9,
-        })
-      );
-      holoMap.position.set(cx, 0.72, cz + 0.15);
-      activeGroup.add(holoMap);
-
-      // Spinning rooftop radar dish
-      const radarPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.35, 8), steelMat);
-      radarPole.position.set(cx - 0.95, 0.75, cz - 0.85);
-      activeGroup.add(radarPole);
-      const dish = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.28, 10), stainlessMat);
-      dish.rotation.x = Math.PI * 0.35;
-      dish.position.set(cx - 0.95, 1.52, cz - 0.85);
-      activeGroup.add(dish);
-      spinners.push(dish);
-
-      scene.add(activeGroup);
-      const lockedGroup = buildLockedCover(cx, cz, 3.3, 3.3);
-      roomVisuals.razvedka_ofisi = { activeGroup, lockedGroup, spinners, plungers: [] };
-    }
-
-    // Helper: Populate Kesish Workshop (#1 and #2)
-    const populateKesishBay = (id: ComplexRoomId, cx: number, cz: number, alwaysUnlocked: boolean) => {
-      const activeGroup = new THREE.Group();
-      const spinners: THREE.Object3D[] = [];
-
-      // Oak raw core pallet
-      const pallet = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.38, 0.85), oakMat);
-      pallet.position.set(cx - 1.45, 0.25, cz + 0.65);
-      pallet.castShadow = true;
-      activeGroup.add(pallet);
-
-      // Internal emerald belt
-      const belt = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.38, 0.52), beltMat);
-      belt.position.set(cx + 0.1, 0.25, cz - 0.15);
-      activeGroup.add(belt);
-
-      // Yellow Diamond Saw + Spinning Blade
-      const sawHood = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.85, 0.78), yellowMat);
-      sawHood.position.set(cx - 0.55, 0.72, cz - 0.15);
-      sawHood.castShadow = true;
-      activeGroup.add(sawHood);
-      const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.06, 14), stainlessMat);
-      blade.rotation.x = Math.PI / 2;
-      blade.position.set(cx - 0.55, 0.72, cz + 0.26);
-      activeGroup.add(blade);
-      spinners.push(blade);
-
-      // Matte-Orange 105°C Oven + Warm Glow Window
-      const oven = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.15, 1.05), orangeOvenMat);
-      oven.position.set(cx + 1.05, 0.64, cz - 0.15);
-      oven.castShadow = true;
-      activeGroup.add(oven);
-      const glowSlot = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.34, 0.08), ovenGlowMat);
-      glowSlot.position.set(cx + 1.05, 0.68, cz + 0.38);
-      activeGroup.add(glowSlot);
-      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.75, 8), gunmetalMat);
-      chimney.position.set(cx + 1.05, 1.52, cz - 0.25);
-      activeGroup.add(chimney);
-
-      const ovenLight = new THREE.PointLight(0xff9f2e, 1.6, 4.2, 1.6);
-      ovenLight.position.set(cx + 1.05, 0.9, cz + 0.75);
-      activeGroup.add(ovenLight);
-
-      scene.add(activeGroup);
-      const lockedGroup = alwaysUnlocked ? new THREE.Group() : buildLockedCover(cx, cz, 4.4, 3.2);
-      roomVisuals[id] = { activeGroup, lockedGroup, spinners, plungers: [] };
-    };
-    populateKesishBay('kesish_1', -4.4, -3.25, true);
-    populateKesishBay('kesish_2', -4.4, 1.4, false);
-
-    // Populate Central Omborxona (#1) & Ombor Kengaytma (#2)
-    let arbitrajRingMesh: THREE.Mesh | null = null;
-    {
-      const cx = 0.0;
-      const cz = -3.25;
-      const activeGroup = new THREE.Group();
-
-      // Two large cobalt-and-oak racks (1/2 Kern & Dublikat)
-      for (const rx of [-1.25, 1.25]) {
-        const rackFrame = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.45, 0.72), cobaltMat);
-        rackFrame.position.set(cx + rx, 0.78, cz - 0.92);
-        rackFrame.castShadow = true;
-        activeGroup.add(rackFrame);
-        for (const sy of [0.38, 0.82, 1.24]) {
-          const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.08, 0.76), oakMat);
-          shelf.position.set(cx + rx, sy, cz - 0.92);
-          activeGroup.add(shelf);
-          const tray = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.2, 0.55), rockMat);
-          tray.position.set(cx + rx, sy + 0.14, cz - 0.92);
-          activeGroup.add(tray);
-        }
-      }
-
-      // Central Arbitraj Inspection Table + Pulsing Amber Ring
-      const desk = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.58, 0.78), oakMat);
-      desk.position.set(cx, 0.35, cz + 0.55);
-      desk.castShadow = true;
-      activeGroup.add(desk);
-
-      const ringMat = new THREE.MeshStandardMaterial({
-        color: 0xffcf40,
-        emissive: 0xf59e0b,
-        emissiveIntensity: 1.5,
-      });
-      arbitrajRingMesh = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 8, 28), ringMat);
-      arbitrajRingMesh.rotation.x = Math.PI / 2;
-      arbitrajRingMesh.position.set(cx, 0.09, cz + 0.55);
-      activeGroup.add(arbitrajRingMesh);
-
-      scene.add(activeGroup);
-      roomVisuals.ombor_1 = { activeGroup, lockedGroup: new THREE.Group(), spinners: [], plungers: [] };
-    }
-
-    // Ombor Kengaytma (Row 2B Center — racks flank the central Lab conveyor)
-    {
-      const cx = 0.0;
-      const cz = 1.4;
-      const activeGroup = new THREE.Group();
-      for (const rx of [-1.3, 1.3]) {
-        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.38, 1.95), cobaltMat);
-        rack.position.set(cx + rx, 0.74, cz);
-        rack.castShadow = true;
-        activeGroup.add(rack);
-        const oakTop = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 2.0), oakMat);
-        oakTop.position.set(cx + rx, 1.44, cz);
-        activeGroup.add(oakTop);
-      }
-      scene.add(activeGroup);
-      const lockedGroup = buildLockedCover(cx, cz, 4.4, 3.2);
-      roomVisuals.ombor_ext = { activeGroup, lockedGroup, spinners: [], plungers: [] };
-    }
-
-    // Helper: Populate Maydalash Workshop (#1 and #2)
-    const populateMaydalashBay = (id: ComplexRoomId, cx: number, cz: number, alwaysUnlocked: boolean) => {
-      const activeGroup = new THREE.Group();
-      const spinners: THREE.Object3D[] = [];
-
-      const belt = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.36, 0.48), beltMat);
-      belt.position.set(cx, 0.24, cz - 0.15);
-      activeGroup.add(belt);
-
-      // Stage 5: Dark-Steel & Yellow Jaw Crusher (2-3 mm)
-      const crusherBase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.82, 0.88), gunmetalMat);
-      crusherBase.position.set(cx - 1.15, 0.48, cz - 0.15);
-      crusherBase.castShadow = true;
-      activeGroup.add(crusherBase);
-      const hopper = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.38, 0.94), yellowMat);
-      hopper.position.set(cx - 1.15, 1.05, cz - 0.15);
-      hopper.castShadow = true;
-      activeGroup.add(hopper);
-
-      // Stage 6: Stainless Riffle Splitter (Bo'lgich)
-      const splitter = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.86, 0.72), stainlessMat);
-      splitter.position.set(cx, 0.56, cz - 0.15);
-      splitter.castShadow = true;
-      activeGroup.add(splitter);
-
-      // Stage 7: Round Teal & Steel Ring Pulverizer (0.074 mm)
-      const pulvDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.98, 16), tealWallMat);
-      pulvDrum.position.set(cx + 1.2, 0.55, cz - 0.15);
-      pulvDrum.castShadow = true;
-      activeGroup.add(pulvDrum);
-      const rotor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.16), yellowMat);
-      rotor.position.set(cx + 1.2, 1.12, cz - 0.15);
-      activeGroup.add(rotor);
-      spinners.push(rotor);
-
-      scene.add(activeGroup);
-      const lockedGroup = alwaysUnlocked ? new THREE.Group() : buildLockedCover(cx, cz, 4.4, 3.2);
-      roomVisuals[id] = { activeGroup, lockedGroup, spinners, plungers: [] };
-    };
-    populateMaydalashBay('maydalash_1', 4.4, -3.25, true);
-    populateMaydalashBay('maydalash_2', 4.4, 1.4, false);
-
-    // Ta'mir Ustaxonasi (Row 3 Left)
-    {
-      const cx = -4.4;
-      const cz = 4.65;
-      const activeGroup = new THREE.Group();
-      const spinners: THREE.Object3D[] = [];
-
-      // Red mechanic tool chests & yellow hoist diagnostic bench
-      const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.05, 0.62), redToolMat);
-      cabinet.position.set(cx - 0.85, 0.58, cz - 0.88);
-      cabinet.castShadow = true;
-      activeGroup.add(cabinet);
-
-      const workTable = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.62, 0.92), steelMat);
-      workTable.position.set(cx + 0.55, 0.37, cz + 0.25);
-      workTable.castShadow = true;
-      activeGroup.add(workTable);
-
-      const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 10), yellowMat);
-      gear.position.set(cx + 0.55, 0.82, cz + 0.25);
-      activeGroup.add(gear);
-      spinners.push(gear);
-
-      scene.add(activeGroup);
-      const lockedGroup = buildLockedCover(cx, cz, 4.4, 3.3);
-      roomVisuals.tamir_ustaxonasi = { activeGroup, lockedGroup, spinners, plungers: [] };
-    }
-
-    // Helper: Populate Bright Modern Laboratoriya (#1 and #2)
-    const laserBeams: THREE.Mesh[] = [];
-    const populateLabBay = (id: ComplexRoomId, cx: number, cz: number, alwaysUnlocked: boolean) => {
-      const activeGroup = new THREE.Group();
-
-      // Bright slate-white tiled lab floor
-      const lFloor = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.05, 3.05), labFloorMat);
-      lFloor.position.set(cx, 0.068, cz);
-      lFloor.receiveShadow = true;
-      activeGroup.add(lFloor);
-
-      // Stage 8: QA/QC Bench + Glowing Control Vials (Standart, Blank, Dublikat)
-      const qBench = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.68, 0.88), tealWallMat);
-      qBench.position.set(cx - 1.0, 0.4, cz - 0.15);
-      qBench.castShadow = true;
-      activeGroup.add(qBench);
-      const qTop = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 0.94), stainlessMat);
-      qTop.position.set(cx - 1.0, 0.78, cz - 0.15);
-      activeGroup.add(qTop);
-
-      const vialColors = [0xffcf40, 0xd8f8ff, 0x3b82f6];
-      vialColors.forEach((hex, idx) => {
-        const vial = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.055, 0.055, 0.24, 8),
-          new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.95 })
-        );
-        vial.position.set(cx - 1.26 + idx * 0.26, 0.94, cz - 0.15);
-        activeGroup.add(vial);
-      });
-
-      // Stage 9: Kimyoviy Tahlil Spectrometer + Sweeping Cyan Laser Beam
-      const spec = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.18, 1.05), gunmetalMat);
-      spec.position.set(cx + 1.0, 0.65, cz - 0.15);
-      spec.castShadow = true;
-      activeGroup.add(spec);
-      const specTeal = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.34, 1.08), tealWallMat);
-      specTeal.position.set(cx + 1.0, 1.12, cz - 0.15);
-      activeGroup.add(specTeal);
-
-      const beam = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.68, 0.62),
-        new THREE.MeshBasicMaterial({ color: 0x38f9e4, transparent: true, opacity: 0.8 })
-      );
-      beam.position.set(cx + 1.0, 0.85, cz + 0.18);
-      beam.userData.baseX = cx + 1.0;
-      activeGroup.add(beam);
-      laserBeams.push(beam);
-
-      const labLight = new THREE.PointLight(0x38f9e4, 1.35, 3.8, 1.6);
-      labLight.position.set(cx + 1.0, 1.2, cz + 0.55);
-      activeGroup.add(labLight);
-
-      scene.add(activeGroup);
-      const lockedGroup = alwaysUnlocked ? new THREE.Group() : buildLockedCover(cx, cz, 4.4, 3.3);
-      roomVisuals[id] = { activeGroup, lockedGroup, spinners: [], plungers: [] };
-    };
-    populateLabBay('lab_1', 0.0, 4.65, true);
-    populateLabBay('lab_2', 4.4, 4.65, false);
-
-    // --- 5. Selected Room Highlight Frame on Floor ---
-    const selectionFrame = new THREE.Group();
-    const selMat = new THREE.MeshBasicMaterial({ color: 0xffdf5d });
-    const selBarN = new THREE.Mesh(new THREE.BoxGeometry(1, 0.07, 0.12), selMat);
-    const selBarS = new THREE.Mesh(new THREE.BoxGeometry(1, 0.07, 0.12), selMat);
-    const selBarW = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 1), selMat);
-    const selBarE = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 1), selMat);
-    selectionFrame.add(selBarN, selBarS, selBarW, selBarE);
-    selectionFrame.visible = false;
-    scene.add(selectionFrame);
-
-    // --- 6. Clickable Raycast Hit Volumes for All 13 Rooms & Bays ---
-    const hitEntries: { mesh: THREE.Mesh; roomId: ComplexRoomId }[] = [];
-    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-    ROOM_LAYOUTS.forEach((def) => {
-      const hit = new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.15, 1.9, def.d - 0.15), hitMat);
-      hit.position.set(def.cx, 0.95, def.cz);
-      scene.add(hit);
-      hitEntries.push({ mesh: hit, roomId: def.id });
+    // Safety yellow bollards flanking Qabulxona
+    const bollardMat = new THREE.MeshStandardMaterial({ color: '#f5b82e', roughness: 0.5 });
+    const bollardGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.36, 10);
+    [-1.52, 1.52].forEach((bx) => {
+      const b = new THREE.Mesh(bollardGeo, bollardMat);
+      b.position.set(bx, 0.24, 6.72);
+      b.castShadow = true;
+      scene.add(b);
     });
 
+    // Stylized Low-Poly Trees in neat concrete planters
+    const planterMat = new THREE.MeshStandardMaterial({ color: '#dfd9ce', roughness: 0.85 });
+    const soilMat = new THREE.MeshStandardMaterial({ color: '#6b4f38', roughness: 0.95 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#7a5234', roughness: 0.88 });
+    const leafMatA = new THREE.MeshStandardMaterial({ color: '#4d9c5b', roughness: 0.78 });
+    const leafMatB = new THREE.MeshStandardMaterial({ color: '#3d834a', roughness: 0.8 });
+
+    const addStylizedTree = (tx: number, tz: number, scale = 1.0) => {
+      const g = new THREE.Group();
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 0.82), planterMat);
+      planter.position.y = 0.11;
+      planter.castShadow = true;
+      planter.receiveShadow = true;
+      g.add(planter);
+
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.68), soilMat);
+      soil.position.y = 0.22;
+      g.add(soil);
+
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.58, 7), trunkMat);
+      trunk.position.y = 0.5;
+      trunk.castShadow = true;
+      g.add(trunk);
+
+      const crownLower = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), leafMatA);
+      crownLower.position.y = 0.96;
+      crownLower.castShadow = true;
+      g.add(crownLower);
+
+      const crownTop = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), leafMatB);
+      crownTop.position.set(0.06, 1.32, -0.04);
+      crownTop.castShadow = true;
+      g.add(crownTop);
+
+      g.position.set(tx, 0.04, tz);
+      g.scale.setScalar(scale);
+      scene.add(g);
+    };
+
+    addStylizedTree(-9.3, -3.6, 1.05);
+    addStylizedTree(-9.3, 2.4, 1.05);
+    addStylizedTree(9.3, -3.6, 1.05);
+    addStylizedTree(9.3, 2.4, 1.05);
+    addStylizedTree(-5.9, 6.28, 0.72);
+    addStylizedTree(5.9, 6.28, 0.72);
+
+    // --- 2. Wide Central Walkway Corridor (#4a5560, width 3.2 units) + Qabulxona Hall ---
+    const corridorTex = createTiledFloorTexture('#4a5560', '#3f4953', 6);
+    corridorTex.repeat.set(7, 2);
+    disposableTextures.push(corridorTex);
+    const corridorMat = new THREE.MeshStandardMaterial({ map: corridorTex, roughness: 0.84 });
+
+    // Main horizontal corridor: X ∈ [-5.6, +5.6], Z ∈ [-1.6, +1.6] (11.2 × 3.2)
+    const mainCorridor = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.05, 3.2), corridorMat);
+    mainCorridor.position.set(0, 0.045, 0.0);
+    mainCorridor.receiveShadow = true;
+    scene.add(mainCorridor);
+
+    // Subtle center walkway runner along main corridor
+    const runnerMat = new THREE.MeshStandardMaterial({ color: '#566370', roughness: 0.82 });
+    const mainRunner = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.01, 1.15), runnerMat);
+    mainRunner.position.set(0, 0.071, 0.0);
+    mainRunner.receiveShadow = true;
+    scene.add(mainRunner);
+
+    // Front Qabulxona entrance hall: X ∈ [-0.6, +0.6], Z ∈ [+1.6, +5.6] (1.2 × 4.0)
+    const entranceHall = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.05, 4.0),
+      new THREE.MeshStandardMaterial({ color: '#4a5560', roughness: 0.84 })
+    );
+    entranceHall.position.set(0, 0.045, 3.6);
+    entranceHall.receiveShadow = true;
+    scene.add(entranceHall);
+
+    const entranceRunner = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.01, 3.8), runnerMat);
+    entranceRunner.position.set(0, 0.071, 3.6);
+    entranceRunner.receiveShadow = true;
+    scene.add(entranceRunner);
+
+    // Tiny decorative potted plants tucked neatly in corridor corners
+    const addMiniCorridorPlant = (px: number, pz: number) => {
+      const p = new THREE.Group();
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.085, 0.18, 8),
+        new THREE.MeshStandardMaterial({ color: '#d8cfc0', roughness: 0.8 })
+      );
+      pot.position.y = 0.09;
+      pot.castShadow = true;
+      p.add(pot);
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), leafMatA);
+      bush.position.y = 0.25;
+      bush.castShadow = true;
+      p.add(bush);
+      p.position.set(px, 0.07, pz);
+      scene.add(p);
+    };
+    addMiniCorridorPlant(-5.25, -1.25);
+    addMiniCorridorPlant(5.25, -1.25);
+    addMiniCorridorPlant(-1.0, 1.25);
+    addMiniCorridorPlant(1.0, 1.25);
+
+    // --- 3. Nine Symmetrical Indoor Rooms: Floors, Flat Floor Plaques, Locked Floor Decals & Hitboxes ---
+    const lockedDarkTex = createTiledFloorTexture('#262a31', '#2f353e', 5);
+    disposableTextures.push(lockedDarkTex);
+
+    const roomUnlockedFloorMats: Record<string, THREE.MeshStandardMaterial> = {};
+    const roomFloorMeshes: Record<string, THREE.Mesh> = {};
+    const roomUnlockedPlaques: Record<string, THREE.Mesh> = {};
+    const roomLockedGroups: Record<
+      string,
+      {
+        group: THREE.Group;
+        decalMat: THREE.MeshBasicMaterial;
+        padlockBodyMat: THREE.MeshStandardMaterial;
+        lastAffordable: boolean;
+        costText: string;
+      }
+    > = {};
+    const roomMachineGroups: Record<string, THREE.Group> = {};
+    const roomSelectionFrames: Record<string, THREE.Group> = {};
+    const roomHitboxes: { roomId: ComplexRoomId; mesh: THREE.Mesh }[] = [];
+
+    const lockedFloorMat = new THREE.MeshStandardMaterial({
+      map: lockedDarkTex,
+      roughness: 0.92,
+    });
+    const hitboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const selectionGoldMat = new THREE.MeshStandardMaterial({
+      color: '#f5b82e',
+      emissive: '#d97706',
+      emissiveIntensity: 0.45,
+      roughness: 0.4,
+    });
+
+    INDOOR_ROOMS.forEach((def) => {
+      const tileTex = createTiledFloorTexture(def.unlockedFloorHex, '#9d9588', 5);
+      tileTex.repeat.set(Math.max(1, Math.round(def.w / 1.8)), Math.max(1, Math.round(def.d / 1.8)));
+      disposableTextures.push(tileTex);
+
+      const unlockedMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.85 });
+      roomUnlockedFloorMats[def.id] = unlockedMat;
+
+      const isUnlockedInit = isComplexRoomUnlocked(propsRef.current.state, def.id);
+      const floorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(def.w - 0.04, 0.05, def.d - 0.04),
+        isUnlockedInit ? unlockedMat : lockedFloorMat
+      );
+      floorMesh.position.set(def.cx, 0.045, def.cz);
+      floorMesh.receiveShadow = true;
+      scene.add(floorMesh);
+      roomFloorMeshes[def.id] = floorMesh;
+
+      // Tiny flat floor number plaque (1..9) tucked near doorway corner (ONLY shown when unlocked)
+      const plaqueTex = createPlaqueTexture(def.plaqueNumber);
+      disposableTextures.push(plaqueTex);
+      const plaqueMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.56, 0.56),
+        new THREE.MeshBasicMaterial({ map: plaqueTex, transparent: true })
+      );
+      plaqueMesh.rotation.x = -Math.PI / 2;
+      plaqueMesh.position.set(def.plaquePos[0], 0.074, def.plaquePos[1]);
+      plaqueMesh.visible = isUnlockedInit;
+      scene.add(plaqueMesh);
+      roomUnlockedPlaques[def.id] = plaqueMesh;
+
+      // Selected room golden floor perimeter frame
+      const frameGroup = new THREE.Group();
+      const fw = def.w - 0.24;
+      const fd = def.d - 0.24;
+      const barT = 0.075;
+      const nBar = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.02, barT), selectionGoldMat);
+      nBar.position.set(def.cx, 0.078, def.cz - fd / 2);
+      const sBar = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.02, barT), selectionGoldMat);
+      sBar.position.set(def.cx, 0.078, def.cz + fd / 2);
+      const wBar = new THREE.Mesh(new THREE.BoxGeometry(barT, 0.02, fd), selectionGoldMat);
+      wBar.position.set(def.cx - fw / 2, 0.078, def.cz);
+      const eBar = new THREE.Mesh(new THREE.BoxGeometry(barT, 0.02, fd), selectionGoldMat);
+      eBar.position.set(def.cx + fw / 2, 0.078, def.cz);
+      frameGroup.add(nBar, sBar, wBar, eBar);
+      frameGroup.visible = propsRef.current.selectedRoomId === def.id;
+      scene.add(frameGroup);
+      roomSelectionFrames[def.id] = frameGroup;
+
+      // Locked room flat 3D matte padlock + single-line floor price CanvasTexture (ZERO floating HTML!)
+      const lockedInfo = LOCKED_BAY_CATALOG[def.id];
+      if (lockedInfo) {
+        const lockGroup = new THREE.Group();
+        const costText = formatMoney(lockedInfo.cost);
+        const initAfford = propsRef.current.state.cash >= lockedInfo.cost;
+        const decalTex = createLockedPriceFloorTexture(costText, initAfford);
+        disposableTextures.push(decalTex);
+
+        const decalSize = Math.min(def.w, def.d) * 0.76;
+        const decalZ = def.cz - 0.18;
+        const decalMat = new THREE.MeshBasicMaterial({ map: decalTex, transparent: true });
+        const decalPlane = new THREE.Mesh(new THREE.PlaneGeometry(decalSize, decalSize), decalMat);
+        decalPlane.rotation.x = -Math.PI / 2;
+        decalPlane.position.set(def.cx, 0.073, decalZ);
+        lockGroup.add(decalPlane);
+
+        // Flat matte 3D padlock token resting cleanly on the dark floor above the painted price
+        const padlockScale = Math.min(1.0, Math.min(def.w, def.d) / 3.3);
+        const padlockToken = new THREE.Group();
+        const padlockBodyMat = new THREE.MeshStandardMaterial({
+          color: initAfford ? '#6ee7b7' : '#e2e8f0',
+          roughness: 0.55,
+          metalness: 0.12,
+        });
+        const padBody = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.48), padlockBodyMat);
+        padBody.position.set(0, 0.045, 0.05);
+        padBody.castShadow = true;
+        padlockToken.add(padBody);
+
+        const keyhole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.055, 0.1, 10),
+          new THREE.MeshStandardMaterial({ color: '#1e242b', roughness: 0.9 })
+        );
+        keyhole.position.set(0, 0.05, 0.05);
+        padlockToken.add(keyhole);
+
+        const shackle = new THREE.Mesh(
+          new THREE.TorusGeometry(0.18, 0.045, 8, 18, Math.PI),
+          padlockBodyMat
+        );
+        shackle.rotation.x = -Math.PI / 2;
+        shackle.position.set(0, 0.045, -0.18);
+        shackle.castShadow = true;
+        padlockToken.add(shackle);
+
+        padlockToken.scale.setScalar(padlockScale);
+        padlockToken.position.set(def.cx, 0.074, decalZ - decalSize * 0.13);
+        lockGroup.add(padlockToken);
+
+        lockGroup.visible = !isUnlockedInit;
+        scene.add(lockGroup);
+        roomLockedGroups[def.id] = {
+          group: lockGroup,
+          decalMat,
+          padlockBodyMat,
+          lastAffordable: initAfford,
+          costText,
+        };
+      }
+
+      // Machine container group for this room
+      const mGroup = new THREE.Group();
+      mGroup.visible = isUnlockedInit;
+      scene.add(mGroup);
+      roomMachineGroups[def.id] = mGroup;
+
+      // Invisible tap/raycast hitbox covering the room interior
+      const hitMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(def.w - 0.16, 1.1, def.d - 0.16),
+        hitboxMat
+      );
+      hitMesh.position.set(def.cx, 0.55, def.cz);
+      scene.add(hitMesh);
+      roomHitboxes.push({ roomId: def.id, mesh: hitMesh });
+    });
+
+    // --- 4. Thin Warm Cutaway Walls (thickness: 0.14, cream #dfd3be + dark walnut #5a3d2b cap & real door frames) ---
+    const wallGroup = new THREE.Group();
+    scene.add(wallGroup);
+
+    const WALL_T = 0.14;
+    const WALL_CAP_H = 0.08;
+
+    const creamWallMat = new THREE.MeshStandardMaterial({ color: '#dfd3be', roughness: 0.8 });
+    const walnutCapMat = new THREE.MeshStandardMaterial({ color: '#5a3d2b', roughness: 0.62 });
+    const baseboardMat = new THREE.MeshStandardMaterial({ color: '#9a8268', roughness: 0.78 });
+    const thresholdMat = new THREE.MeshStandardMaterial({ color: '#636d78', roughness: 0.72 });
+
+    const addSolidWallSegment = (
+      x1: number,
+      z1: number,
+      x2: number,
+      z2: number,
+      bodyH = 1.47
+    ) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.04) return;
+      const midX = (x1 + x2) * 0.5;
+      const midZ = (z1 + z2) * 0.5;
+      const isHoriz = Math.abs(dx) >= Math.abs(dz);
+      const sx = isHoriz ? len + WALL_T : WALL_T;
+      const sz = isHoriz ? WALL_T : len + WALL_T;
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(sx, bodyH, sz), creamWallMat);
+      body.position.set(midX, 0.07 + bodyH * 0.5, midZ);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      wallGroup.add(body);
+
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(sx + 0.01, 0.07, sz + 0.01),
+        baseboardMat
+      );
+      base.position.set(midX, 0.105, midZ);
+      wallGroup.add(base);
+
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(sx + 0.025, WALL_CAP_H, sz + 0.025),
+        walnutCapMat
+      );
+      cap.position.set(midX, 0.07 + bodyH + WALL_CAP_H * 0.5, midZ);
+      cap.castShadow = true;
+      wallGroup.add(cap);
+    };
+
+    interface DoorSpec {
+      pos: number; // X coordinate along horizontal wall, or Z coordinate along vertical wall
+      width: number;
+    }
+
+    const addWallWithDoors = (
+      x1: number,
+      z1: number,
+      x2: number,
+      z2: number,
+      doors: DoorSpec[] = [],
+      bodyH = 1.26,
+      doorFrameH?: number
+    ) => {
+      const doorH = doorFrameH ?? Math.max(0.86, bodyH - 0.18);
+      const frameCapH = Math.max(bodyH, doorH + 0.08);
+      const isHoriz = Math.abs(x2 - x1) >= Math.abs(z2 - z1);
+      const sorted = [...doors].sort((a, b) => a.pos - b.pos);
+
+      if (isHoriz) {
+        const z = z1;
+        const minX = Math.min(x1, x2);
+        const maxX = Math.max(x1, x2);
+        let cursor = minX;
+
+        sorted.forEach((d) => {
+          const dLeft = d.pos - d.width * 0.5;
+          const dRight = d.pos + d.width * 0.5;
+          if (dLeft > cursor + 0.04) {
+            addSolidWallSegment(cursor, z, dLeft, z, bodyH);
+          }
+
+          // Real Door Frame: Walnut Jambs + Transom Cream Header + Walnut Lintel + Top Cap + Threshold
+          const jambGeo = new THREE.BoxGeometry(0.07, doorH, WALL_T + 0.035);
+          const leftJamb = new THREE.Mesh(jambGeo, walnutCapMat);
+          leftJamb.position.set(dLeft + 0.02, 0.07 + doorH * 0.5, z);
+          leftJamb.castShadow = true;
+          const rightJamb = new THREE.Mesh(jambGeo, walnutCapMat);
+          rightJamb.position.set(dRight - 0.02, 0.07 + doorH * 0.5, z);
+          rightJamb.castShadow = true;
+          wallGroup.add(leftJamb, rightJamb);
+
+          const lintel = new THREE.Mesh(
+            new THREE.BoxGeometry(d.width + 0.06, 0.06, WALL_T + 0.04),
+            walnutCapMat
+          );
+          lintel.position.set(d.pos, 0.07 + doorH + 0.03, z);
+          wallGroup.add(lintel);
+
+          const transomH = frameCapH - doorH - 0.06;
+          if (transomH > 0.03) {
+            const transom = new THREE.Mesh(
+              new THREE.BoxGeometry(d.width, transomH, WALL_T),
+              creamWallMat
+            );
+            transom.position.set(d.pos, 0.07 + doorH + 0.06 + transomH * 0.5, z);
+            transom.castShadow = true;
+            wallGroup.add(transom);
+          }
+
+          const topCap = new THREE.Mesh(
+            new THREE.BoxGeometry(d.width + 0.05, WALL_CAP_H, WALL_T + 0.03),
+            walnutCapMat
+          );
+          topCap.position.set(d.pos, 0.07 + frameCapH + WALL_CAP_H * 0.5, z);
+          wallGroup.add(topCap);
+
+          const threshold = new THREE.Mesh(
+            new THREE.BoxGeometry(d.width - 0.04, 0.015, WALL_T + 0.06),
+            thresholdMat
+          );
+          threshold.position.set(d.pos, 0.072, z);
+          wallGroup.add(threshold);
+
+          cursor = dRight;
+        });
+
+        if (maxX > cursor + 0.04) {
+          addSolidWallSegment(cursor, z, maxX, z, bodyH);
+        }
+      } else {
+        const x = x1;
+        const minZ = Math.min(z1, z2);
+        const maxZ = Math.max(z1, z2);
+        let cursor = minZ;
+
+        sorted.forEach((d) => {
+          const dTop = d.pos - d.width * 0.5;
+          const dBot = d.pos + d.width * 0.5;
+          if (dTop > cursor + 0.04) {
+            addSolidWallSegment(x, cursor, x, dTop, bodyH);
+          }
+
+          const jambGeo = new THREE.BoxGeometry(WALL_T + 0.035, doorH, 0.07);
+          const topJamb = new THREE.Mesh(jambGeo, walnutCapMat);
+          topJamb.position.set(x, 0.07 + doorH * 0.5, dTop + 0.02);
+          topJamb.castShadow = true;
+          const botJamb = new THREE.Mesh(jambGeo, walnutCapMat);
+          botJamb.position.set(x, 0.07 + doorH * 0.5, dBot - 0.02);
+          botJamb.castShadow = true;
+          wallGroup.add(topJamb, botJamb);
+
+          const lintel = new THREE.Mesh(
+            new THREE.BoxGeometry(WALL_T + 0.04, 0.06, d.width + 0.06),
+            walnutCapMat
+          );
+          lintel.position.set(x, 0.07 + doorH + 0.03, d.pos);
+          wallGroup.add(lintel);
+
+          const transomH = frameCapH - doorH - 0.06;
+          if (transomH > 0.03) {
+            const transom = new THREE.Mesh(
+              new THREE.BoxGeometry(WALL_T, transomH, d.width),
+              creamWallMat
+            );
+            transom.position.set(x, 0.07 + doorH + 0.06 + transomH * 0.5, d.pos);
+            transom.castShadow = true;
+            wallGroup.add(transom);
+          }
+
+          const topCap = new THREE.Mesh(
+            new THREE.BoxGeometry(WALL_T + 0.03, WALL_CAP_H, d.width + 0.05),
+            walnutCapMat
+          );
+          topCap.position.set(x, 0.07 + frameCapH + WALL_CAP_H * 0.5, d.pos);
+          wallGroup.add(topCap);
+
+          const threshold = new THREE.Mesh(
+            new THREE.BoxGeometry(WALL_T + 0.06, 0.015, d.width - 0.04),
+            thresholdMat
+          );
+          threshold.position.set(x, 0.072, d.pos);
+          wallGroup.add(threshold);
+
+          cursor = dBot;
+        });
+
+        if (maxZ > cursor + 0.04) {
+          addSolidWallSegment(x, cursor, x, maxZ, bodyH);
+        }
+      }
+    };
+
+    // Outer Rectangular Perimeter Walls (Exact 15.6 × 11.8: X ∈ [-7.8, +7.8], Z ∈ [-6.2, +5.6])
+    addWallWithDoors(-7.8, -6.2, 7.8, -6.2, [], 1.47); // Tall back North exterior wall
+    addWallWithDoors(-7.8, -6.2, -7.8, 5.6, [], 1.24); // West exterior wall
+    addWallWithDoors(7.8, -6.2, 7.8, 5.6, [], 1.24); // East exterior wall
+    // Low cutaway front South facade (0.38 body + walnut cap) with full Qabulxona walnut entrance portal!
+    addWallWithDoors(-7.8, 5.6, 7.8, 5.6, [{ pos: 0.0, width: 1.08 }], 0.38, 1.08);
+
+    // North Row Interior Partition Walls & North Corridor Wall (Z = -1.6)
+    addWallWithDoors(-2.6, -6.2, -2.6, -1.6, [{ pos: -4.2, width: 0.86 }], 1.32, 1.06);
+    addWallWithDoors(2.6, -6.2, 2.6, -1.6, [{ pos: -4.2, width: 0.86 }], 1.32, 1.06);
+    addWallWithDoors(
+      -7.8,
+      -1.6,
+      7.8,
+      -1.6,
+      [
+        { pos: -4.1, width: 1.04 }, // Kesish #1 corridor door
+        { pos: 0.0, width: 1.32 }, // Omborxona double corridor door
+        { pos: 4.1, width: 1.04 }, // Maydalash #1 corridor door
+      ],
+      1.04,
+      0.88
+    );
+
+    // Corridor-End Utility Bay Walls (X = -5.6 and X = +5.6, Z ∈ [-1.6, +1.6])
+    addWallWithDoors(-5.6, -1.6, -5.6, 1.6, [{ pos: 0.0, width: 0.96 }], 1.08, 0.9);
+    addWallWithDoors(5.6, -1.6, 5.6, 1.6, [{ pos: 0.0, width: 0.96 }], 1.08, 0.9);
+
+    // South Corridor Wall (Z = +1.6) with Real Doors into South Rooms + Open Qabulxona Archway
+    addWallWithDoors(
+      -7.8,
+      1.6,
+      -0.6,
+      1.6,
+      [
+        { pos: -4.9, width: 0.94 }, // Kesish #2 corridor door
+        { pos: -2.4, width: 1.04 }, // Laboratoriya #1 corridor door
+      ],
+      0.82,
+      0.88
+    );
+    addWallWithDoors(
+      0.6,
+      1.6,
+      7.8,
+      1.6,
+      [
+        { pos: 2.4, width: 1.04 }, // Maydalash #2 corridor door
+        { pos: 4.9, width: 0.94 }, // Lab #2 corridor door
+      ],
+      0.82,
+      0.88
+    );
+    // Walnut portal archway over Qabulxona hall junction (X ∈ [-0.6, +0.6], Z = +1.6)
+    addWallWithDoors(-0.6, 1.6, 0.6, 1.6, [{ pos: 0.0, width: 1.06 }], 1.04, 0.92);
+
+    // South Row Interior Partitions (Z ∈ [+1.6, +5.6])
+    addWallWithDoors(-4.2, 1.6, -4.2, 5.6, [], 1.04);
+    addWallWithDoors(-0.6, 1.6, -0.6, 5.6, [], 1.04);
+    addWallWithDoors(0.6, 1.6, 0.6, 5.6, [], 1.04);
+    addWallWithDoors(4.2, 1.6, 4.2, 5.6, [], 1.04);
+
+    // --- 5. Miniature Equipment (0.58x Scale, Tucked Against Back/Side Walls, >60% Open Floor!) ---
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#55606e', roughness: 0.55, metalness: 0.25 });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#3b4450', roughness: 0.6, metalness: 0.3 });
+    const yellowMachMat = new THREE.MeshStandardMaterial({ color: '#f7b724', roughness: 0.45 });
+    const ovenOrangeMat = new THREE.MeshStandardMaterial({ color: '#e86a24', roughness: 0.48 });
+    const ovenGlowMat = new THREE.MeshStandardMaterial({
+      color: '#ffbe4d',
+      emissive: '#ff981a',
+      emissiveIntensity: 1.1,
+      roughness: 0.3,
+    });
+    const emeraldBeltMat = new THREE.MeshStandardMaterial({ color: '#2e8b57', roughness: 0.65 });
+    const cobaltRackMat = new THREE.MeshStandardMaterial({ color: '#2b6cb0', roughness: 0.52 });
+    const tealMachMat = new THREE.MeshStandardMaterial({ color: '#2c7a7b', roughness: 0.45 });
+    const whiteBenchMat = new THREE.MeshStandardMaterial({ color: '#eef3f7', roughness: 0.4 });
+    const silverBladeMat = new THREE.MeshStandardMaterial({ color: '#dce3ea', roughness: 0.28, metalness: 0.7 });
+
+    const spinningBlades: THREE.Mesh[] = [];
+    const shakingPlates: { mesh: THREE.Mesh; baseX: number; phase: number }[] = [];
+    const spinningRings: THREE.Group[] = [];
+    const scanBeams: { mesh: THREE.Mesh; baseX: number; phase: number }[] = [];
+    const ovenChimneys: THREE.Vector3[] = [];
+
+    // Helper: Miniature Kesish Station (0.58x scale along back wall — leaves wide open floor!)
+    const populateKesishRoom = (cx: number, backZ: number, roomId: 'kesish_1' | 'kesish_2') => {
+      const g = roomMachineGroups[roomId];
+      const eq = new THREE.Group();
+      eq.scale.setScalar(0.58);
+      eq.position.set(cx, 0.07, backZ);
+
+      // Slim back-wall emerald conveyor connecting saw -> oven
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 0.52), emeraldBeltMat);
+      belt.position.set(-0.2, 0.42, 0);
+      belt.castShadow = true;
+      eq.add(belt);
+
+      for (const lx of [-1.7, -0.2, 1.3]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.46), darkSteelMat);
+        leg.position.set(lx, 0.19, 0);
+        eq.add(leg);
+      }
+
+      // Compact Yellow Diamond Saw (-1.25)
+      const sawHousing = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.55, 0.82), yellowMachMat);
+      sawHousing.position.set(-1.25, 0.72, 0);
+      sawHousing.castShadow = true;
+      eq.add(sawHousing);
+
+      const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.05, 16), silverBladeMat);
+      blade.rotation.x = Math.PI / 2;
+      blade.position.set(-1.25, 0.92, 0.22);
+      eq.add(blade);
+      spinningBlades.push(blade);
+
+      // Compact 105°C Orange Oven (+0.75)
+      const ovenBody = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.15, 0.98), ovenOrangeMat);
+      ovenBody.position.set(0.75, 0.58, 0);
+      ovenBody.castShadow = true;
+      eq.add(ovenBody);
+
+      const ovenWindow = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.06), ovenGlowMat);
+      ovenWindow.position.set(0.75, 0.66, 0.48);
+      eq.add(ovenWindow);
+
+      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.45, 10), darkSteelMat);
+      chimney.position.set(0.75, 1.36, -0.15);
+      eq.add(chimney);
+      ovenChimneys.push(new THREE.Vector3(cx + 0.75 * 0.58, 1.0, backZ - 0.08));
+
+      // Small neat wooden tray shelf tucked on far right
+      const trayShelf = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.78, 0.56), oakMat);
+      trayShelf.position.set(2.15, 0.39, 0.05);
+      trayShelf.castShadow = true;
+      eq.add(trayShelf);
+
+      g.add(eq);
+    };
+
+    populateKesishRoom(-5.2, -5.45, 'kesish_1');
+    populateKesishRoom(-6.0, 4.95, 'kesish_2');
+
+    // Helper: Miniature Omborxona Central Hub (2 neat blue/oak racks against back wall + glowing Arbitraj desk)
+    const arbitrajRingMat = new THREE.MeshStandardMaterial({
+      color: '#fbbf24',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.9,
+      transparent: true,
+      opacity: 0.85,
+    });
+    let arbitrajRingMesh: THREE.Mesh | null = null;
+
+    const populateOmborMain = () => {
+      const g = roomMachineGroups.ombor_1;
+
+      const buildMiniRack = (rx: number, rz: number) => {
+        const rack = new THREE.Group();
+        rack.scale.setScalar(0.6);
+        rack.position.set(rx, 0.07, rz);
+
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.38, 0.72), cobaltRackMat);
+        frame.position.y = 0.69;
+        frame.castShadow = true;
+        rack.add(frame);
+
+        for (const sy of [0.36, 0.76, 1.14]) {
+          const plank = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 0.76), oakMat);
+          plank.position.y = sy;
+          rack.add(plank);
+        }
+        return rack;
+      };
+
+      // Tucked neatly against north wall (Z = -5.55), leaving >65% open warm oak floor!
+      g.add(buildMiniRack(-1.35, -5.55));
+      g.add(buildMiniRack(1.35, -5.55));
+
+      // Compact central Arbitraj inspection desk
+      const deskGroup = new THREE.Group();
+      deskGroup.scale.setScalar(0.6);
+      deskGroup.position.set(0.0, 0.07, -3.75);
+
+      const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 0.85), oakMat);
+      deskTop.position.y = 0.66;
+      deskTop.castShadow = true;
+      deskGroup.add(deskTop);
+
+      const deskBase = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.6, 0.68), steelMat);
+      deskBase.position.y = 0.3;
+      deskBase.castShadow = true;
+      deskGroup.add(deskBase);
+
+      // Tiny sample box & brass scale on Arbitraj desk
+      const sampleBox = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.28), yellowMachMat);
+      sampleBox.position.set(-0.28, 0.8, 0);
+      deskGroup.add(sampleBox);
+
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.02, 28), arbitrajRingMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.02;
+      deskGroup.add(ring);
+      arbitrajRingMesh = ring;
+
+      g.add(deskGroup);
+    };
+    populateOmborMain();
+
+    // Ombor kengaytma (corridor-end archive bay when unlocked)
+    {
+      const g = roomMachineGroups.ombor_ext;
+      const rack = new THREE.Group();
+      rack.scale.setScalar(0.55);
+      rack.position.set(7.15, 0.07, 0.0);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.35, 3.6), cobaltRackMat);
+      frame.position.y = 0.68;
+      frame.castShadow = true;
+      rack.add(frame);
+      for (const sy of [0.38, 0.8, 1.16]) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 3.4), oakMat);
+        plank.position.y = sy;
+        rack.add(plank);
+      }
+      g.add(rack);
+    }
+
+    // Helper: Miniature Maydalash Station (0.58x scale: 2–3 mm Crusher + Bo‘lgich + 0.074 mm Teal Pulverizer)
+    const populateMaydalashRoom = (cx: number, backZ: number, roomId: 'maydalash_1' | 'maydalash_2', compact = false) => {
+      const g = roomMachineGroups[roomId];
+      const eq = new THREE.Group();
+      eq.scale.setScalar(compact ? 0.52 : 0.58);
+      eq.position.set(cx, 0.07, backZ);
+
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 0.48), emeraldBeltMat);
+      belt.position.set(0, 0.38, 0);
+      belt.castShadow = true;
+      eq.add(belt);
+
+      // 1. Jaw Crusher (2–3 mm) on left (-1.45)
+      const crusherBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.88, 0.86), darkSteelMat);
+      crusherBody.position.set(-1.45, 0.46, 0);
+      crusherBody.castShadow = true;
+      eq.add(crusherBody);
+
+      const jawPlate = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.72), yellowMachMat);
+      jawPlate.position.set(-1.45, 0.98, 0);
+      jawPlate.castShadow = true;
+      eq.add(jawPlate);
+      shakingPlates.push({ mesh: jawPlate, baseX: -1.45, phase: compact ? 1.7 : 0.0 });
+
+      // 2. Stainless Bo‘lgich Splitter (0.0)
+      const splitter = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.76, 0.72),
+        new THREE.MeshStandardMaterial({ color: '#b7c2cc', roughness: 0.35, metalness: 0.45 })
+      );
+      splitter.position.set(0.0, 0.56, 0);
+      splitter.castShadow = true;
+      eq.add(splitter);
+
+      // 3. Teal Ring Pulverizer (0.074 mm) on right (+1.48)
+      const pulvGroup = new THREE.Group();
+      pulvGroup.position.set(1.48, 0.0, 0);
+      const pulvDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.6, 0.78, 18), tealMachMat);
+      pulvDrum.position.y = 0.39;
+      pulvDrum.castShadow = true;
+      pulvGroup.add(pulvDrum);
+
+      const rotorGroup = new THREE.Group();
+      rotorGroup.position.y = 0.81;
+      const rotorBar = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.16), yellowMachMat);
+      rotorGroup.add(rotorBar);
+      pulvGroup.add(rotorGroup);
+      spinningRings.push(rotorGroup);
+
+      eq.add(pulvGroup);
+      g.add(eq);
+    };
+
+    populateMaydalashRoom(5.2, -5.45, 'maydalash_1', false);
+    populateMaydalashRoom(2.4, 4.95, 'maydalash_2', true);
+
+    // Helper: Miniature Laboratoriya (0.58x scale: QA/QC Vial Bench + Glowing Teal Spectrometer)
+    const vialAmberMat = new THREE.MeshStandardMaterial({
+      color: '#fbbf24',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.8,
+    });
+    const vialSkyMat = new THREE.MeshStandardMaterial({
+      color: '#7dd3fc',
+      emissive: '#38bdf8',
+      emissiveIntensity: 0.7,
+    });
+    const vialBlueMat = new THREE.MeshStandardMaterial({
+      color: '#60a5fa',
+      emissive: '#2563eb',
+      emissiveIntensity: 0.8,
+    });
+    const laserCyanMat = new THREE.MeshStandardMaterial({
+      color: '#5eead4',
+      emissive: '#14b8a6',
+      emissiveIntensity: 1.3,
+    });
+
+    const populateLabRoom = (cx: number, backZ: number, roomId: 'lab_1' | 'lab_2') => {
+      const g = roomMachineGroups[roomId];
+      const eq = new THREE.Group();
+      eq.scale.setScalar(0.56);
+      eq.position.set(cx, 0.07, backZ);
+
+      // QA/QC Bench (-1.15)
+      const qaqcBench = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.76, 0.76), whiteBenchMat);
+      qaqcBench.position.set(-1.15, 0.38, 0);
+      qaqcBench.castShadow = true;
+      eq.add(qaqcBench);
+
+      const benchTop = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.08, 0.82), tealMachMat);
+      benchTop.position.set(-1.15, 0.79, 0);
+      eq.add(benchTop);
+
+      // 3 Tiny Glowing Control Vials (Standart, Blank, Dublikat)
+      const vialGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.24, 10);
+      const v1 = new THREE.Mesh(vialGeo, vialAmberMat);
+      v1.position.set(-1.45, 0.95, 0);
+      const v2 = new THREE.Mesh(vialGeo, vialSkyMat);
+      v2.position.set(-1.15, 0.95, 0);
+      const v3 = new THREE.Mesh(vialGeo, vialBlueMat);
+      v3.position.set(-0.85, 0.95, 0);
+      eq.add(v1, v2, v3);
+
+      // Teal Spectrometer (+1.15)
+      const specBase = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.76, 0.8), whiteBenchMat);
+      specBase.position.set(1.15, 0.38, 0);
+      specBase.castShadow = true;
+      eq.add(specBase);
+
+      const specHood = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.56, 0.68), tealMachMat);
+      specHood.position.set(1.15, 1.04, -0.02);
+      specHood.castShadow = true;
+      eq.add(specHood);
+
+      const scanBeam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 0.06), laserCyanMat);
+      scanBeam.position.set(1.15, 0.98, 0.34);
+      eq.add(scanBeam);
+      scanBeams.push({ mesh: scanBeam, baseX: 1.15, phase: roomId === 'lab_1' ? 0 : 1.5 });
+
+      g.add(eq);
+    };
+
+    populateLabRoom(-2.4, 4.95, 'lab_1');
+    populateLabRoom(6.0, 4.95, 'lab_2');
+
+    // Ta’mir ustaxonasi (left corridor-end mechanic toolbay when unlocked)
+    {
+      const g = roomMachineGroups.tamir_ustaxonasi;
+      const eq = new THREE.Group();
+      eq.scale.setScalar(0.56);
+      eq.position.set(-7.2, 0.07, 0.0);
+
+      const toolCabinet = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 1.15, 1.85),
+        new THREE.MeshStandardMaterial({ color: '#c53030', roughness: 0.5 })
+      );
+      toolCabinet.position.set(0, 0.58, -0.65);
+      toolCabinet.castShadow = true;
+      eq.add(toolCabinet);
+
+      const workTable = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.72, 1.45), steelMat);
+      workTable.position.set(0.05, 0.36, 1.2);
+      workTable.castShadow = true;
+      eq.add(workTable);
+
+      g.add(eq);
+    }
+
+    // --- 6. Cute Miniature Capsule Workers Walking Smoothly Along Corridor & Rooms ---
+    const overallMat = new THREE.MeshStandardMaterial({ color: '#2f75c4', roughness: 0.65 });
+    const whiteCoatMat = new THREE.MeshStandardMaterial({ color: '#f3f7fa', roughness: 0.55 });
+    const hardhatMat = new THREE.MeshStandardMaterial({ color: '#ffd026', roughness: 0.42 });
+    const labCapMat = new THREE.MeshStandardMaterial({ color: '#38b2ac', roughness: 0.5 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#f2c394', roughness: 0.65 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: '#2d343d', roughness: 0.85 });
+    const pouchMat = new THREE.MeshStandardMaterial({ color: '#38b2ac', roughness: 0.45 });
+
+    const createCapsuleWorker = (
+      variant: 'hardhat' | 'labcoat',
+      cargo: 'crate' | 'pouch' | 'none'
+    ) => {
+      const root = new THREE.Group();
+      root.scale.setScalar(0.56);
+
+      const bodyMat = variant === 'labcoat' ? whiteCoatMat : overallMat;
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.28, 6, 12), bodyMat);
+      torso.position.y = 0.56;
+      torso.castShadow = true;
+      root.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 12, 10), skinMat);
+      head.position.y = 0.92;
+      head.castShadow = true;
+      root.add(head);
+
+      if (variant === 'hardhat') {
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.172, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          hardhatMat
+        );
+        dome.position.y = 0.95;
+        root.add(dome);
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 12), hardhatMat);
+        brim.position.y = 0.95;
+        root.add(brim);
+      } else {
+        const cap = new THREE.Mesh(
+          new THREE.SphereGeometry(0.165, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+          labCapMat
+        );
+        cap.position.y = 0.96;
+        root.add(cap);
+      }
+
+      const legGeo = new THREE.CapsuleGeometry(0.065, 0.18, 4, 8);
+      const leftLeg = new THREE.Mesh(legGeo, bootMat);
+      leftLeg.position.set(-0.085, 0.2, 0);
+      const rightLeg = new THREE.Mesh(legGeo, bootMat);
+      rightLeg.position.set(0.085, 0.2, 0);
+      root.add(leftLeg, rightLeg);
+
+      const armGeo = new THREE.CapsuleGeometry(0.052, 0.18, 4, 8);
+      const leftArm = new THREE.Mesh(armGeo, bodyMat);
+      leftArm.position.set(-0.22, 0.58, 0.05);
+      const rightArm = new THREE.Mesh(armGeo, bodyMat);
+      rightArm.position.set(0.22, 0.58, 0.05);
+      root.add(leftArm, rightArm);
+
+      if (cargo === 'crate') {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.22), oakMat);
+        box.position.set(0, 0.56, 0.24);
+        box.castShadow = true;
+        root.add(box);
+      } else if (cargo === 'pouch') {
+        const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.16), pouchMat);
+        pouch.position.set(0, 0.56, 0.22);
+        pouch.castShadow = true;
+        root.add(pouch);
+      }
+
+      scene.add(root);
+      return { root, leftLeg, rightLeg, leftArm, rightArm };
+    };
+
+    const workers: CapsuleWorker[] = [];
+    const registerWorker = (
+      variant: 'hardhat' | 'labcoat',
+      cargo: 'crate' | 'pouch' | 'none',
+      pts: [number, number][],
+      speed: number,
+      startSeg = 0,
+      requiredBay?: ExpandableBayId
+    ) => {
+      const actor = createCapsuleWorker(variant, cargo);
+      const waypoints = pts.map(([x, z]) => new THREE.Vector3(x, 0.07, z));
+      actor.root.position.copy(waypoints[0]);
+      workers.push({
+        group: actor.root,
+        leftLeg: actor.leftLeg,
+        rightLeg: actor.rightLeg,
+        leftArm: actor.leftArm,
+        rightArm: actor.rightArm,
+        waypoints,
+        segIdx: startSeg % waypoints.length,
+        segT: 0.25,
+        speed,
+        bobOffset: workers.length * 1.37,
+        requiredBay,
+      });
+    };
+
+    // Route 1: Qabulxona Front Loading Dock -> Entrance Hall -> Central Corridor -> Kesish #1
+    registerWorker(
+      'hardhat',
+      'crate',
+      [
+        [0.0, 5.3],
+        [0.0, 0.3],
+        [-4.1, 0.3],
+        [-4.1, -3.2],
+        [-4.1, 0.3],
+        [0.0, 0.3],
+      ],
+      1.35,
+      0
+    );
+
+    // Route 2: Kesish #1 -> Central Corridor -> Omborxona -> Maydalash #1 -> Omborxona
+    registerWorker(
+      'hardhat',
+      'crate',
+      [
+        [-4.1, -2.9],
+        [-4.1, -0.45],
+        [0.0, -0.45],
+        [0.0, -2.8],
+        [0.0, -0.45],
+        [4.1, -0.45],
+        [4.1, -3.1],
+        [4.1, -0.45],
+        [0.0, -0.45],
+      ],
+      1.3,
+      3
+    );
+
+    // Route 3: White-Coat Chemist walking Omborxona -> Central Corridor -> Laboratoriya #1
+    registerWorker(
+      'labcoat',
+      'pouch',
+      [
+        [0.0, -2.6],
+        [0.0, 0.45],
+        [-2.4, 0.45],
+        [-2.4, 3.4],
+        [-1.7, 3.8],
+        [-2.4, 3.4],
+        [-2.4, 0.45],
+        [0.0, 0.45],
+      ],
+      1.22,
+      2
+    );
+
+    // Route 4: Inside Laboratoriya #1 QA/QC bench <-> Spectrometer white-coat assistant
+    registerWorker(
+      'labcoat',
+      'none',
+      [
+        [-3.05, 3.95],
+        [-1.75, 3.95],
+        [-2.4, 2.85],
+      ],
+      0.95,
+      0
+    );
+
+    // Conditional workers that activate when locked bays are purchased!
+    registerWorker(
+      'hardhat',
+      'crate',
+      [
+        [-4.9, 3.6],
+        [-4.9, 0.4],
+        [0.0, 0.4],
+        [0.0, -2.6],
+        [0.0, 0.4],
+        [-4.9, 0.4],
+      ],
+      1.3,
+      0,
+      'kesish_2'
+    );
+    registerWorker(
+      'hardhat',
+      'pouch',
+      [
+        [2.4, 3.6],
+        [2.4, 0.4],
+        [-2.4, 0.4],
+        [-2.4, 3.1],
+        [-2.4, 0.4],
+        [2.4, 0.4],
+      ],
+      1.3,
+      0,
+      'maydalash_2'
+    );
+    registerWorker(
+      'labcoat',
+      'pouch',
+      [
+        [0.0, -2.5],
+        [0.0, 0.5],
+        [4.9, 0.5],
+        [4.9, 3.6],
+        [4.9, 0.5],
+        [0.0, 0.5],
+      ],
+      1.28,
+      0,
+      'lab_2'
+    );
+    registerWorker(
+      'hardhat',
+      'none',
+      [
+        [-6.3, 0.0],
+        [-3.5, 0.0],
+        [3.5, 0.0],
+        [-3.5, 0.0],
+      ],
+      1.25,
+      0,
+      'tamir_ustaxonasi'
+    );
+
+    // --- 7. Front Asphalt Street Haul Trucks Arriving from Konlar -> Qabulxona Dock -> Departing ---
+    const truckCabMat = new THREE.MeshStandardMaterial({ color: '#f7b724', roughness: 0.44 });
+    const truckGlassMat = new THREE.MeshStandardMaterial({ color: '#84c5ec', roughness: 0.25 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.9 });
+
+    const createDeliveryTruck = (dir: 1 | -1, z: number, startX: number): DeliveryTruck => {
+      const g = new THREE.Group();
+      g.scale.setScalar(0.68);
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.16, 0.82), darkSteelMat);
+      chassis.position.y = 0.25;
+      chassis.castShadow = true;
+      g.add(chassis);
+
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.34, 0.8), oakMat);
+      bed.position.set(-0.3, 0.48, 0);
+      bed.castShadow = true;
+      g.add(bed);
+
+      const cargoCrate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.26, 0.58),
+        new THREE.MeshStandardMaterial({ color: '#cfa065', roughness: 0.75 })
+      );
+      cargoCrate.position.set(-0.3, 0.72, 0);
+      cargoCrate.castShadow = true;
+      g.add(cargoCrate);
+
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 0.78), truckCabMat);
+      cab.position.set(0.56, 0.56, 0);
+      cab.castShadow = true;
+      g.add(cab);
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.66), truckGlassMat);
+      windshield.position.set(0.83, 0.64, 0);
+      g.add(windshield);
+
+      const wheels: THREE.Mesh[] = [];
+      const wheelGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.14, 12);
+      for (const [wx, wz] of [
+        [-0.52, 0.42],
+        [-0.52, -0.42],
+        [0.52, 0.42],
+        [0.52, -0.42],
+      ]) {
+        const w = new THREE.Mesh(wheelGeo, tireMat);
+        w.rotation.x = Math.PI / 2;
+        w.position.set(wx, 0.18, wz);
+        g.add(w);
+        wheels.push(w);
+      }
+
+      if (dir === -1) {
+        g.rotation.y = Math.PI;
+      }
+      g.position.set(startX, 0.04, z);
+      scene.add(g);
+
+      return {
+        group: g,
+        wheels,
+        cargoCrate,
+        x: startX,
+        dir,
+        z,
+        speed: 2.3 + Math.random() * 0.4,
+        dockPause: 0,
+        unloadedThisTrip: false,
+      };
+    };
+
+    const roadTrucks: DeliveryTruck[] = [];
+    for (let i = 0; i < MAX_VISIBLE_TRUCKS; i++) {
+      const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+      const laneZ = dir === 1 ? 7.62 : 8.78;
+      const startX = -10.5 + i * 4.2;
+      roadTrucks.push(createDeliveryTruck(dir, laneZ, startX));
+    }
+
+    // --- 8. Soft Oven Steam Puffs ---
+    const puffGeo = new THREE.SphereGeometry(0.1, 7, 6);
+    const puffMatBase = new THREE.MeshStandardMaterial({
+      color: '#f5efe6',
+      transparent: true,
+      opacity: 0.55,
+      roughness: 1.0,
+    });
+    const puffs: PuffParticle[] = [];
+    let puffTimer = 0;
+
+    const spawnSteamPuff = (origin: THREE.Vector3) => {
+      if (puffs.length > 18) return;
+      const m = puffMatBase.clone();
+      const mesh = new THREE.Mesh(puffGeo, m);
+      mesh.position.copy(origin);
+      scene.add(mesh);
+      puffs.push({
+        mesh,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.15, 0.42 + Math.random() * 0.18, (Math.random() - 0.5) * 0.15),
+        life: 0,
+        maxLife: 1.1,
+      });
+    };
+
+    // --- 9. Tap / Raycast Room Selection ---
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let downX = 0;
     let downY = 0;
     let downTime = 0;
 
-    const handlePointerDown = (e: PointerEvent) => {
-      downX = e.clientX;
-      downY = e.clientY;
+    const handlePointerDown = (ev: PointerEvent) => {
+      downX = ev.clientX;
+      downY = ev.clientY;
       downTime = performance.now();
     };
-    const handlePointerUp = (e: PointerEvent) => {
-      const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
-      const elapsed = performance.now() - downTime;
-      if (dist > 9 || elapsed > 450) return;
+
+    const handlePointerUp = (ev: PointerEvent) => {
+      const dist = Math.hypot(ev.clientX - downX, ev.clientY - downY);
+      const dtMs = performance.now() - downTime;
+      if (dist > 9 || dtMs > 450) return;
 
       const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(
-        hitEntries.map((h) => h.mesh),
-        false
-      );
+      const meshes = roomHitboxes.map((h) => h.mesh);
+      const hits = raycaster.intersectObjects(meshes, false);
       if (hits.length > 0) {
-        const entry = hitEntries.find((h) => h.mesh === hits[0].object);
-        if (entry) {
-          propsRef.current.onSelectRoom(entry.roomId);
+        const hitObj = hits[0].object;
+        const match = roomHitboxes.find((h) => h.mesh === hitObj);
+        if (match) {
+          propsRef.current.onSelectRoom(match.roomId);
         }
       }
     };
+
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
 
-    // --- 7. Animated Hallway Workers, Conveyor Packets & Front Road Haul Trucks ---
-    const workers: HallwayWorker[] = [
-      // North Quarry -> Kesish #1 courier
-      createMiniWorker(
-        workerMats,
-        false,
-        [
-          new THREE.Vector3(-1.65, 0.06, -6.7),
-          new THREE.Vector3(-1.65, 0.06, -5.6),
-          new THREE.Vector3(-4.4, 0.06, -5.6),
-          new THREE.Vector3(-4.4, 0.06, -4.3),
-          new THREE.Vector3(-4.4, 0.06, -5.6),
-          new THREE.Vector3(-1.65, 0.06, -5.6),
-        ],
-        0.1
-      ),
-      // Central Hallway West <-> Center (Kesish <-> Ombor)
-      createMiniWorker(
-        workerMats,
-        false,
-        [
-          new THREE.Vector3(-4.5, 0.06, -0.9),
-          new THREE.Vector3(-0.35, 0.06, -0.9),
-          new THREE.Vector3(-0.35, 0.06, -2.2),
-          new THREE.Vector3(-0.35, 0.06, -0.9),
-        ],
-        0.45
-      ),
-      // Central Hallway East <-> Center (Maydalash <-> Ombor)
-      createMiniWorker(
-        workerMats,
-        false,
-        [
-          new THREE.Vector3(4.5, 0.06, -0.9),
-          new THREE.Vector3(0.45, 0.06, -0.9),
-          new THREE.Vector3(0.45, 0.06, -2.2),
-          new THREE.Vector3(0.45, 0.06, -0.9),
-        ],
-        0.72
-      ),
-      // Lab white-coat courier (Ombor South hallway <-> Lab #1)
-      createMiniWorker(
-        workerMats,
-        true,
-        [
-          new THREE.Vector3(-0.55, 0.06, -0.9),
-          new THREE.Vector3(-0.55, 0.06, 3.65),
-          new THREE.Vector3(0.45, 0.06, 4.15),
-          new THREE.Vector3(-0.55, 0.06, 3.65),
-        ],
-        0.28
-      ),
-      // Extra worker activated when Kesish #2 unlocked
-      createMiniWorker(
-        workerMats,
-        false,
-        [
-          new THREE.Vector3(-5.5, 0.06, 1.85),
-          new THREE.Vector3(-3.2, 0.06, 1.85),
-          new THREE.Vector3(-3.2, 0.06, -0.9),
-          new THREE.Vector3(-5.5, 0.06, -0.9),
-        ],
-        0.3,
-        'kesish_2'
-      ),
-      // Extra worker activated when Maydalash #2 unlocked
-      createMiniWorker(
-        workerMats,
-        false,
-        [
-          new THREE.Vector3(5.5, 0.06, 1.85),
-          new THREE.Vector3(3.2, 0.06, 1.85),
-          new THREE.Vector3(3.2, 0.06, -0.9),
-          new THREE.Vector3(5.5, 0.06, -0.9),
-        ],
-        0.6,
-        'maydalash_2'
-      ),
-      // Extra white-coat analyst when Lab #2 unlocked
-      createMiniWorker(
-        workerMats,
-        true,
-        [
-          new THREE.Vector3(3.3, 0.06, 4.95),
-          new THREE.Vector3(5.4, 0.06, 4.95),
-          new THREE.Vector3(4.4, 0.06, 3.4),
-        ],
-        0.2,
-        'lab_2'
-      ),
-    ];
-    workers.forEach((w) => scene.add(w.group));
-
-    // Moving Packets on Emerald Conveyors
-    const packetGeo = new THREE.BoxGeometry(0.24, 0.14, 0.22);
-    const packets: BeltPacket[] = [
-      {
-        mesh: new THREE.Mesh(packetGeo, rockMat),
-        start: new THREE.Vector3(-1.6, 0.54, -5.9),
-        end: new THREE.Vector3(-4.5, 0.54, -5.9),
-        t: 0.1,
-        speed: 0.42,
-      },
-      {
-        mesh: new THREE.Mesh(packetGeo, oakMat),
-        start: new THREE.Vector3(-3.8, 0.54, -3.25),
-        end: new THREE.Vector3(-0.6, 0.54, -3.25),
-        t: 0.35,
-        speed: 0.46,
-      },
-      {
-        mesh: new THREE.Mesh(packetGeo, oakMat),
-        start: new THREE.Vector3(0.6, 0.54, -3.65),
-        end: new THREE.Vector3(3.9, 0.54, -3.65),
-        t: 0.6,
-        speed: 0.46,
-      },
-      {
-        mesh: new THREE.Mesh(packetGeo, pouchMat),
-        start: new THREE.Vector3(3.9, 0.54, -2.85),
-        end: new THREE.Vector3(0.6, 0.54, -2.85),
-        t: 0.2,
-        speed: 0.48,
-      },
-      {
-        mesh: new THREE.Mesh(packetGeo, pouchMat),
-        start: new THREE.Vector3(0.0, 0.54, -1.8),
-        end: new THREE.Vector3(0.0, 0.54, 3.45),
-        t: 0.5,
-        speed: 0.38,
-      },
-    ];
-    packets.forEach((p) => scene.add(p.mesh));
-
-    // Driving Yellow Haul Trucks along Front Sunlit Road (Z = +8.65)
-    const roadTrucks: RoadTruck[] = [];
-    const syncRoadTrucks = (targetCount: number) => {
-      const clamped = Math.max(1, Math.min(MAX_VISIBLE_TRUCKS, targetCount));
-      while (roadTrucks.length < clamped) {
-        const idx = roadTrucks.length;
-        const dir: 1 | -1 = idx % 2 === 0 ? 1 : -1;
-        const z = dir === 1 ? 8.95 : 8.35;
-        const x = -6.5 + ((idx * 3.8) % 12);
-        const built = createHaulTruckMesh(truckMats);
-        built.group.position.set(x, 0.05, z);
-        built.group.rotation.y = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
-        scene.add(built.group);
-        roadTrucks.push({
-          group: built.group,
-          wheels: built.wheels,
-          x,
-          dir,
-          z,
-          speed: 2.1 + (idx % 3) * 0.3,
-        });
-      }
-    };
-    syncRoadTrucks(propsRef.current.state.truckCount);
-
-    // Steam & Dust Puffs
-    const puffs: PuffParticle[] = [];
-    const puffGeo = new THREE.IcosahedronGeometry(0.14, 0);
-    const puffMatBase = new THREE.MeshStandardMaterial({
-      color: 0xf4f6f8,
-      transparent: true,
-      opacity: 0.68,
-      roughness: 1,
-    });
-    const spawnPuff = (x: number, y: number, z: number, colorHex: number) => {
-      const mat = puffMatBase.clone();
-      mat.color.setHex(colorHex);
-      const m = new THREE.Mesh(puffGeo, mat);
-      m.position.set(x, y, z);
-      m.scale.setScalar(0.45);
-      scene.add(m);
-      puffs.push({
-        mesh: m,
-        vel: new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.72 + Math.random() * 0.25, (Math.random() - 0.5) * 0.2),
-        life: 0,
-        maxLife: 1.35,
-      });
-    };
-
-    // Screen Projection helper
-    const tempVec = new THREE.Vector3();
-    const projectToScreen = (world: THREE.Vector3): { x: number; y: number; visible: boolean } => {
-      tempVec.copy(world).project(camera);
+    // --- 10. Screen Projection Helper for Floating +$ Popups ---
+    const projVec = new THREE.Vector3();
+    const projectToScreen = (worldPos: THREE.Vector3) => {
+      projVec.copy(worldPos).project(camera);
       return {
-        x: (tempVec.x * 0.5 + 0.5) * container.clientWidth,
-        y: (-tempVec.y * 0.5 + 0.5) * container.clientHeight,
-        visible: tempVec.z < 1,
+        x: Math.round((projVec.x * 0.5 + 0.5) * container.clientWidth),
+        y: Math.round((-projVec.y * 0.5 + 0.5) * container.clientHeight),
       };
     };
 
-    const getPopupScreen = (roomId: ComplexRoomId): { x: number; y: number } => {
-      const def = ROOM_LAYOUTS.find((r) => r.id === roomId);
-      if (!def) return { x: container.clientWidth * 0.5, y: container.clientHeight * 0.45 };
-      const pt = projectToScreen(def.popupWorld);
-      return { x: pt.x, y: pt.y };
-    };
+    const dockPopupWorld = new THREE.Vector3(0.0, 1.1, 6.1);
 
-    // --- Main 60fps Animation & Live Production Loop ---
-    let prevTime = performance.now();
-    let puffAcc = 0;
-    let konTimer = 1.6;
-    let kesishTimer = 2.4;
-    let maydalashTimer = 3.1;
-    let labTimer = 3.8;
+    // --- 11. Animation & Live Production Loop ---
+    let kesishTimer = 1.6;
+    let maydalashTimer = 1.9;
+    let labTimer = 2.2;
+    let fallbackDeliveryTimer = 2.4;
+
+    let lastTime = performance.now();
+    let elapsed = 0;
     let rafId = 0;
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min((now - prevTime) / 1000, 0.05);
-      prevTime = now;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      elapsed += dt;
 
-      const {
-        state: currState,
-        selectedRoomId: selId,
-        inspectorOpen: drawerOpen,
-      } = propsRef.current;
-
+      const currState = propsRef.current.state;
       const boostMult = currState.boostRemaining > 0 ? 2.0 : 1.0;
 
-      // 1. Update Room Lock/Unlock Visibility & Selection Highlight Frame
-      ROOM_LAYOUTS.forEach((def) => {
-        const vis = roomVisuals[def.id];
-        if (!vis) return;
+      // 1. Sync Room Unlock States, Floor Plaques, Locked Floor Decals & Selection Border
+      INDOOR_ROOMS.forEach((def) => {
         const unlocked = isComplexRoomUnlocked(currState, def.id);
-        vis.activeGroup.visible = unlocked;
-        vis.lockedGroup.visible = !unlocked;
+        const fMesh = roomFloorMeshes[def.id];
+        if (fMesh) {
+          const targetMat = unlocked ? roomUnlockedFloorMats[def.id] : lockedFloorMat;
+          if (fMesh.material !== targetMat) {
+            fMesh.material = targetMat;
+          }
+        }
+        const plaque = roomUnlockedPlaques[def.id];
+        if (plaque) plaque.visible = unlocked;
 
-        if (unlocked) {
-          vis.spinners.forEach((sp) => {
-            if (def.id.startsWith('kesish')) {
-              sp.rotation.z -= dt * 8.5 * boostMult;
-            } else {
-              sp.rotation.y += dt * 7.5 * boostMult;
+        const mGroup = roomMachineGroups[def.id];
+        if (mGroup) mGroup.visible = unlocked;
+
+        const selFrame = roomSelectionFrames[def.id];
+        if (selFrame) {
+          selFrame.visible = propsRef.current.selectedRoomId === def.id;
+        }
+
+        const lockObj = roomLockedGroups[def.id];
+        if (lockObj) {
+          lockObj.group.visible = !unlocked;
+          if (!unlocked) {
+            const info = LOCKED_BAY_CATALOG[def.id];
+            const canAfford = info ? currState.cash >= info.cost : false;
+            if (canAfford !== lockObj.lastAffordable) {
+              lockObj.lastAffordable = canAfford;
+              const nextTex = createLockedPriceFloorTexture(lockObj.costText, canAfford);
+              disposableTextures.push(nextTex);
+              lockObj.decalMat.map = nextTex;
+              lockObj.decalMat.needsUpdate = true;
+              lockObj.padlockBodyMat.color.set(canAfford ? '#6ee7b7' : '#e2e8f0');
             }
-          });
-          vis.plungers.forEach((pl, idx) => {
-            pl.position.y = 1.32 + (0.5 + 0.5 * Math.sin(now * 0.005 * boostMult + idx)) * 0.42;
-          });
+          }
         }
       });
 
-      // Selection Frame & Smooth Camera Focus Ease
-      const focusKey = `${selId ?? 'none'}-${drawerOpen ? 'open' : 'closed'}`;
+      // 2. Smooth Camera Zoom/Focus When Tapping a Room (or Zoom Back to Symmetrical Overview)
+      const selId = propsRef.current.selectedRoomId;
+      const drawerUp = propsRef.current.inspectorOpen;
+      const focusKey = `${selId ?? 'overview'}:${drawerUp ? 'open' : 'closed'}`;
       if (focusKey !== lastFocusedKey) {
         lastFocusedKey = focusKey;
         if (selId) {
-          const def = ROOM_LAYOUTS.find((r) => r.id === selId);
+          const def = INDOOR_ROOMS.find((r) => r.id === selId);
           if (def) {
-            selectionFrame.visible = true;
-            selectionFrame.position.set(def.cx, 0.1, def.cz);
-            selBarN.scale.x = def.w - 0.18;
-            selBarN.position.set(0, 0, -(def.d - 0.18) / 2);
-            selBarS.scale.x = def.w - 0.18;
-            selBarS.position.set(0, 0, (def.d - 0.18) / 2);
-            selBarW.scale.z = def.d - 0.18;
-            selBarW.position.set(-(def.w - 0.18) / 2, 0, 0);
-            selBarE.scale.z = def.d - 0.18;
-            selBarE.position.set((def.w - 0.18) / 2, 0, 0);
-
-            // Offset target south (+Z) when slide-up drawer is open so the room frames cleanly above the drawer!
-            const zShift = drawerOpen ? 2.4 : 0.6;
-            desiredTarget.set(
-              Math.max(-4.5, Math.min(4.5, def.cx * 0.75)),
-              0.25,
-              Math.max(-7.2, Math.min(5.8, def.cz + zShift))
-            );
-            desiredOffset.copy(overviewOffset).multiplyScalar(0.68);
+            // Shift target slightly south when drawer is open so focused room sits right in the top half!
+            const zShift = drawerUp ? 2.15 : 0.45;
+            desiredTarget.set(def.cx * 0.85, 0.2, def.cz + zShift);
+            const zoomFactor = drawerUp ? 0.5 : 0.62;
+            desiredOffset.copy(overviewOffset).multiplyScalar(zoomFactor);
             cameraEasing = true;
           }
         } else {
-          selectionFrame.visible = false;
           desiredTarget.copy(overviewTarget);
           desiredOffset.copy(overviewOffset);
           cameraEasing = true;
@@ -1564,87 +1849,48 @@ export function ComplexScene({
       }
 
       if (cameraEasing) {
-        const currentOffset = tempVec.copy(camera.position).sub(controls.target);
-        controls.target.lerp(desiredTarget, Math.min(1, dt * 5.2));
-        currentOffset.lerp(desiredOffset, Math.min(1, dt * 4.8));
-        camera.position.copy(controls.target).add(currentOffset);
+        const desiredCamPos = desiredTarget.clone().add(desiredOffset);
+        controls.target.lerp(desiredTarget, Math.min(1, dt * 6.0));
+        camera.position.lerp(desiredCamPos, Math.min(1, dt * 6.0));
         if (
-          controls.target.distanceTo(desiredTarget) < 0.04 &&
-          currentOffset.distanceTo(desiredOffset) < 0.08
+          controls.target.distanceTo(desiredTarget) < 0.03 &&
+          camera.position.distanceTo(desiredCamPos) < 0.05
         ) {
           cameraEasing = false;
         }
       }
 
-      // 2. Scroll Emerald Belts & Move Packets
-      beltTex.offset.x -= dt * 0.75 * boostMult;
-      packets.forEach((pk) => {
-        pk.t = (pk.t + dt * pk.speed * boostMult) % 1;
-        pk.mesh.position.lerpVectors(pk.start, pk.end, pk.t);
+      // 3. Animate Miniature Machines
+      spinningBlades.forEach((b) => {
+        b.rotation.y += dt * 15 * boostMult;
+      });
+      shakingPlates.forEach((sp) => {
+        sp.mesh.position.x = sp.baseX + Math.sin(elapsed * 26 * boostMult + sp.phase) * 0.035;
+      });
+      spinningRings.forEach((rg) => {
+        rg.rotation.y += dt * 7.5 * boostMult;
+      });
+      scanBeams.forEach((sb) => {
+        sb.mesh.position.x = sb.baseX + Math.sin(elapsed * 4.2 * boostMult + sb.phase) * 0.36;
       });
 
-      // 3. Sweep Lab Laser Beams & Pulse Ombor Arbitraj Ring
-      laserBeams.forEach((bm, idx) => {
-        const baseX = (bm.userData.baseX as number) ?? 1.0;
-        bm.position.x = baseX + Math.sin(now * 0.005 * boostMult + idx) * 0.42;
-      });
       if (arbitrajRingMesh) {
         arbitrajRingMesh.visible = currState.arbitrationPending;
         if (currState.arbitrationPending) {
-          const s = 0.94 + (0.5 + 0.5 * Math.sin(now * 0.006)) * 0.14;
-          arbitrajRingMesh.scale.set(s, s, 1);
+          const pulse = 1 + Math.sin(elapsed * 5.2) * 0.1;
+          arbitrajRingMesh.scale.set(pulse, pulse, 1);
         }
       }
 
-      // 4. Animate Hallway Workers
-      workers.forEach((w) => {
-        if (w.requiredBay && !currState.unlockedBays.includes(w.requiredBay)) {
-          w.group.visible = false;
-          return;
-        }
-        w.group.visible = true;
-        const a = w.waypoints[w.segIdx];
-        const b = w.waypoints[(w.segIdx + 1) % w.waypoints.length];
-        w.segT += dt * w.speed * boostMult;
-        if (w.segT >= 1) {
-          w.segT = 0;
-          w.segIdx = (w.segIdx + 1) % w.waypoints.length;
-        }
-        w.group.position.lerpVectors(a, b, w.segT);
-        w.group.lookAt(b.x, w.group.position.y, b.z);
-        const sw = Math.sin(now * 0.012 * boostMult + w.bobOffset) * 0.45;
-        w.leftLeg.rotation.x = sw;
-        w.rightLeg.rotation.x = -sw;
-      });
-
-      // 5. Drive Yellow Haul Trucks Along Front Road
-      syncRoadTrucks(currState.truckCount);
-      roadTrucks.forEach((tr) => {
-        tr.x += tr.dir * dt * tr.speed * boostMult;
-        if (tr.dir === 1 && tr.x > 7.2) {
-          tr.x = -7.2;
-          propsRef.current.onTruckDelivery();
-        } else if (tr.dir === -1 && tr.x < -7.2) {
-          tr.x = 7.2;
-          propsRef.current.onTruckDelivery();
-        }
-        tr.group.position.x = tr.x;
-        tr.wheels.forEach((wh) => {
-          wh.rotation.x += dt * 6.0 * boostMult;
-        });
-      });
-
-      // 6. Periodic Oven Steam, Drill Dust & Pulverizer Powder Puffs
-      puffAcc += dt * boostMult;
-      if (puffAcc >= 0.72) {
-        puffAcc = 0;
-        spawnPuff(-3.35, 1.92, -3.5, 0xf3f6f9); // Kesish #1 oven steam
-        spawnPuff(-2.0, 0.35, -7.8, 0xe2c79c); // Kon #1 drill dust
-        spawnPuff(5.6, 1.2, -3.4, 0xedf2ee); // Maydalash #1 powder puff
-        if (currState.unlockedBays.includes('kesish_2')) {
-          spawnPuff(-3.35, 1.92, 1.15, 0xf3f6f9);
+      puffTimer += dt * boostMult;
+      if (puffTimer >= 0.9) {
+        puffTimer = 0;
+        if (ovenChimneys[0]) spawnSteamPuff(ovenChimneys[0]);
+        if (currState.unlockedBays.includes('kesish_2') && ovenChimneys[1]) {
+          spawnSteamPuff(ovenChimneys[1]);
         }
       }
+
       for (let i = puffs.length - 1; i >= 0; i--) {
         const p = puffs[i];
         p.life += dt;
@@ -1656,73 +1902,147 @@ export function ComplexScene({
           continue;
         }
         p.mesh.position.addScaledVector(p.vel, dt);
-        p.mesh.scale.setScalar(0.45 + f * 0.95);
-        (p.mesh.material as THREE.MeshStandardMaterial).opacity = (1 - f) * 0.62;
+        p.mesh.scale.setScalar(0.5 + f * 0.85);
+        (p.mesh.material as THREE.MeshStandardMaterial).opacity = (1 - f) * 0.5;
       }
 
-      // 7. Live Unified Majmua Production Timers (with unlockedBays multipliers!)
-      const konSpeed =
-        (0.28 + (currState.rigCount - 1) * 0.08) *
-        (1 + (currState.unlockedMines.length - 1) * 0.3) *
+      // 4. Animate Cute Capsule Workers Along Central Corridor & Room Doorways
+      workers.forEach((w) => {
+        const active = !w.requiredBay || currState.unlockedBays.includes(w.requiredBay);
+        w.group.visible = active;
+        if (!active) return;
+
+        const pA = w.waypoints[w.segIdx];
+        const nextIdx = (w.segIdx + 1) % w.waypoints.length;
+        const pB = w.waypoints[nextIdx];
+        const dist = Math.max(0.05, pA.distanceTo(pB));
+        w.segT += (dt * w.speed * boostMult) / dist;
+        if (w.segT >= 1) {
+          w.segT -= 1;
+          w.segIdx = nextIdx;
+        }
+
+        const currA = w.waypoints[w.segIdx];
+        const currB = w.waypoints[(w.segIdx + 1) % w.waypoints.length];
+        w.group.position.lerpVectors(currA, currB, Math.min(1, w.segT));
+
+        const ang = Math.atan2(currB.x - currA.x, currB.z - currA.z);
+        w.group.rotation.y = ang;
+
+        const stride = elapsed * 11 * boostMult + w.bobOffset;
+        w.leftLeg.rotation.x = Math.sin(stride) * 0.48;
+        w.rightLeg.rotation.x = -Math.sin(stride) * 0.48;
+        w.leftArm.rotation.x = -Math.sin(stride) * 0.32;
+        w.rightArm.rotation.x = Math.sin(stride) * 0.32;
+        w.group.position.y = 0.07 + Math.abs(Math.sin(stride)) * 0.025;
+      });
+
+      // 5. Animate Front Street Haul Trucks Arriving at Qabulxona Dock & Returning to Konlar
+      const activeTruckCount = Math.min(MAX_VISIBLE_TRUCKS, Math.max(1, currState.truckCount));
+      roadTrucks.forEach((tr, idx) => {
+        const visible = idx < activeTruckCount;
+        tr.group.visible = visible;
+        if (!visible) return;
+
+        if (tr.dockPause > 0) {
+          tr.dockPause -= dt * boostMult;
+          return;
+        }
+
+        // Front lane (dir === 1, closest to Qabulxona dock) briefly stops at X ≈ 0 to drop raw core crates!
+        if (tr.dir === 1 && !tr.unloadedThisTrip && Math.abs(tr.x - 0.0) < 0.16) {
+          tr.unloadedThisTrip = true;
+          tr.dockPause = 0.85;
+          tr.cargoCrate.visible = false;
+          const pt = projectToScreen(dockPopupWorld);
+          propsRef.current.onKonProduced(pt.x, pt.y);
+          propsRef.current.onTruckDelivery();
+          fallbackDeliveryTimer = 2.8;
+          return;
+        }
+
+        tr.x += tr.dir * tr.speed * boostMult * dt;
+        if (tr.dir === 1 && tr.x > 11.4) {
+          tr.x = -11.4;
+          tr.unloadedThisTrip = false;
+          tr.cargoCrate.visible = true;
+        } else if (tr.dir === -1 && tr.x < -11.4) {
+          tr.x = 11.4;
+          tr.cargoCrate.visible = false;
+        }
+
+        tr.group.position.x = tr.x;
+        tr.wheels.forEach((wh) => {
+          wh.rotation.z -= dt * 8 * boostMult;
+        });
+      });
+
+      // Background Konlar supply fallback when extra rigs outpace single truck loop
+      const konRate =
+        (0.22 + (currState.rigCount - 1) * 0.09) *
+        (1 + (currState.unlockedMines.length - 1) * 0.28) *
         boostMult;
-      konTimer -= dt * konSpeed;
-      if (konTimer <= 0) {
-        konTimer = 1.65;
-        const pt = getPopupScreen('kon_1');
+      fallbackDeliveryTimer -= dt * konRate;
+      if (fallbackDeliveryTimer <= 0) {
+        fallbackDeliveryTimer = 2.5;
+        const pt = projectToScreen(dockPopupWorld);
         propsRef.current.onKonProduced(pt.x, pt.y);
       }
 
-      const kesishBayMult = currState.unlockedBays.includes('kesish_2') ? 1.8 : 1.0;
+      // 6. Indoor Pipeline Production Timers
+      const kesishMult = currState.unlockedBays.includes('kesish_2') ? 1.8 : 1.0;
       const kesishSpeed =
         (0.26 + (currState.upgrades.saw - 1) * 0.05 + (currState.upgrades.oven - 1) * 0.05) *
-        kesishBayMult *
+        kesishMult *
         boostMult;
       kesishTimer -= dt * kesishSpeed;
       if (kesishTimer <= 0) {
-        kesishTimer = 1.8;
-        const roomPick: ComplexRoomId =
+        kesishTimer = 1.85;
+        const pick =
           currState.unlockedBays.includes('kesish_2') && Math.random() < 0.45
-            ? 'kesish_2'
-            : 'kesish_1';
-        const pt = getPopupScreen(roomPick);
+            ? INDOOR_ROOMS[3]
+            : INDOOR_ROOMS[0];
+        const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onKesishProduced(pt.x, pt.y);
       }
 
-      const mayBayMult = currState.unlockedBays.includes('maydalash_2') ? 1.8 : 1.0;
+      const mayMult = currState.unlockedBays.includes('maydalash_2') ? 1.8 : 1.0;
       const maySpeed =
         (0.24 + (currState.upgrades.crusher - 1) * 0.05 + (currState.upgrades.pulverizer - 1) * 0.06) *
-        mayBayMult *
+        mayMult *
         boostMult;
       maydalashTimer -= dt * maySpeed;
       if (maydalashTimer <= 0) {
-        maydalashTimer = 1.9;
-        const roomPick: ComplexRoomId =
+        maydalashTimer = 1.95;
+        const pick =
           currState.unlockedBays.includes('maydalash_2') && Math.random() < 0.45
-            ? 'maydalash_2'
-            : 'maydalash_1';
-        const pt = getPopupScreen(roomPick);
+            ? INDOOR_ROOMS[5]
+            : INDOOR_ROOMS[2];
+        const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onMaydalashProduced(pt.x, pt.y);
       }
 
-      const labBayMult = currState.unlockedBays.includes('lab_2') ? 1.85 : 1.0;
+      const labMult = currState.unlockedBays.includes('lab_2') ? 1.85 : 1.0;
       const labSpeed =
         (0.22 + (currState.qaqcLevel - 1) * 0.05 + (currState.analyzerLevel - 1) * 0.06) *
-        labBayMult *
+        labMult *
         boostMult;
       labTimer -= dt * labSpeed;
       if (labTimer <= 0) {
-        labTimer = 2.1;
-        const roomPick: ComplexRoomId =
-          currState.unlockedBays.includes('lab_2') && Math.random() < 0.45 ? 'lab_2' : 'lab_1';
-        const pt = getPopupScreen(roomPick);
+        labTimer = 2.15;
+        const pick =
+          currState.unlockedBays.includes('lab_2') && Math.random() < 0.45
+            ? INDOOR_ROOMS[6]
+            : INDOOR_ROOMS[4];
+        const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onLabProduced(pt.x, pt.y);
       }
 
-      // 8. Clamp Pan Bounds Cleanly Inside Complex
+      // 7. Tight Rectangular Pan Clamping
       controls.update();
-      const clampedX = Math.max(-5.8, Math.min(5.8, controls.target.x));
-      const clampedY = Math.max(0.0, Math.min(0.8, controls.target.y));
-      const clampedZ = Math.max(-8.2, Math.min(6.8, controls.target.z));
+      const clampedX = Math.max(-6.4, Math.min(6.4, controls.target.x));
+      const clampedY = Math.max(0.0, Math.min(0.6, controls.target.y));
+      const clampedZ = Math.max(-4.6, Math.min(6.8, controls.target.z));
       if (
         clampedX !== controls.target.x ||
         clampedY !== controls.target.y ||
@@ -1738,19 +2058,6 @@ export function ComplexScene({
       }
 
       renderer.render(scene, camera);
-
-      // 9. Project Floating Room & Locked Bay Badges
-      ROOM_LAYOUTS.forEach((def) => {
-        const el = badgeRefs.current[def.id];
-        if (!el) return;
-        const pt = projectToScreen(def.labelWorld);
-        if (!pt.visible) {
-          el.style.opacity = '0';
-          return;
-        }
-        el.style.opacity = '1';
-        el.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) translate(-50%, -100%)`;
-      });
     };
 
     rafId = requestAnimationFrame(animate);
@@ -1781,82 +2088,15 @@ export function ComplexScene({
       materials.add(puffMatBase);
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
+      disposableTextures.forEach((t) => t.dispose());
 
-      concreteTex.dispose();
-      desertTex.dispose();
-      beltTex.dispose();
       renderer.dispose();
-
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
   }, []);
 
-  return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden touch-none">
-      {ROOM_LAYOUTS.map((def) => {
-        const unlocked = isComplexRoomUnlocked(state, def.id);
-        const isSelected = selectedRoomId === def.id;
-        const lockedMeta = !unlocked ? LOCKED_BAY_CATALOG[def.id] : null;
-        const canAfford = lockedMeta ? state.cash >= lockedMeta.cost : false;
-        const isOmborArbitraj = def.id === 'ombor_1' && state.arbitrationPending;
-
-        let activeLabel = def.unlockedLabel;
-        if (def.id === 'kon_1') {
-          const mineTag: Record<MineType, string> = {
-            oltin: 'Kon #1 · Au',
-            mis: 'Kon #1 · Cu',
-            temir: 'Kon #1 · Fe',
-          };
-          activeLabel = mineTag[state.activeMine];
-        } else if (isOmborArbitraj) {
-          activeLabel = 'Ombor ⚖';
-        }
-
-        return (
-          <button
-            key={def.id}
-            id={`complex-badge-${def.id}`}
-            ref={(el) => {
-              badgeRefs.current[def.id] = el;
-            }}
-            type="button"
-            onClick={() => onSelectRoom(def.id)}
-            className={`pointer-events-auto fixed left-0 top-0 z-10 flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tracking-tight shadow-lg backdrop-blur-md transition active:scale-95 sm:px-2.5 sm:text-[11px] ${
-              unlocked
-                ? isSelected
-                  ? 'border-2 border-amber-200 bg-amber-600/92 text-white shadow-[0_0_16px_rgba(251,191,36,0.75)]'
-                  : isOmborArbitraj
-                    ? 'border border-amber-300 bg-amber-700/88 text-amber-50 shadow-[0_0_12px_rgba(245,184,46,0.55)]'
-                    : 'border border-amber-300/60 bg-[#1a1510]/86 text-amber-100 hover:border-amber-200'
-                : canAfford
-                  ? 'border border-emerald-300/85 bg-[#11221d]/90 text-emerald-100 shadow-[0_0_10px_rgba(52,211,153,0.35)]'
-                  : 'border border-slate-400/45 bg-[#151a21]/88 text-slate-200/90'
-            }`}
-            style={{ willChange: 'transform' }}
-          >
-            {!unlocked && (
-              <svg
-                viewBox="0 0 24 24"
-                className="h-2.5 w-2.5 shrink-0 text-white sm:h-3 sm:w-3"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.4"
-              >
-                <rect x="5" y="11" width="14" height="10" rx="2" />
-                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-              </svg>
-            )}
-            <span>{unlocked ? activeLabel : lockedMeta?.shortLabel}</span>
-            {!unlocked && lockedMeta && (
-              <span className="font-mono-num text-[8.5px] font-extrabold text-amber-300 sm:text-[10px]">
-                {formatMoney(lockedMeta.cost)}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
+  // ZERO floating HTML pill banners! Pure 3D cutaway canvas.
+  return <div ref={containerRef} id="complex-canvas-root" className="relative h-full w-full overflow-hidden touch-none" />;
 }

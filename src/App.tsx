@@ -1430,8 +1430,55 @@ export function App() {
             }}
           />
 
-          {/* Multi-room Tab Switcher shown only in single-room ("To‘liq ko‘rish") mode */}
-          {state.activeStage !== 'majmua' && (
+          {/* Logical 2-View Switcher: Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines & Razvedka) */}
+          {state.activeStage === 'majmua' ||
+          state.activeStage === 'kon' ||
+          state.activeStage === 'xarita' ? (
+            <nav
+              id="view-mode-switcher"
+              aria-label="Majmua va Konlar o‘rtasida almashish"
+              className="pointer-events-none fixed inset-x-0 top-[58px] z-20 flex justify-center px-2 sm:top-[68px]"
+            >
+              <div className="hud-glass pointer-events-auto inline-flex items-center gap-1 rounded-full p-1">
+                <button
+                  id="tab-view-majmua"
+                  type="button"
+                  onClick={() => handleSelectStage('majmua')}
+                  aria-pressed={state.activeStage === 'majmua'}
+                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-extrabold tracking-tight transition sm:px-4 sm:text-xs ${
+                    state.activeStage === 'majmua'
+                      ? 'border border-amber-300/90 bg-gradient-to-b from-amber-500/45 to-amber-800/55 text-amber-50 shadow-[0_0_12px_rgba(245,184,46,0.32)]'
+                      : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
+                  }`}
+                >
+                  <span>🏢 Majmua</span>
+                  {state.arbitrationPending && state.activeStage !== 'majmua' && (
+                    <span className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />
+                  )}
+                </button>
+
+                <button
+                  id="tab-view-konlar"
+                  type="button"
+                  onClick={() => handleSelectStage('kon')}
+                  aria-pressed={state.activeStage === 'kon' || state.activeStage === 'xarita'}
+                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-extrabold tracking-tight transition sm:px-4 sm:text-xs ${
+                    state.activeStage === 'kon' || state.activeStage === 'xarita'
+                      ? 'border border-yellow-300/90 bg-gradient-to-b from-yellow-500/40 to-amber-800/50 text-yellow-50 shadow-[0_0_12px_rgba(250,204,21,0.3)]'
+                      : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
+                  }`}
+                >
+                  <span>⛏ Konlar</span>
+                  {state.explorationState.status === 'discovered' && (
+                    <span
+                      title="Razvedka natijasi tayyor"
+                      className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
+                    />
+                  )}
+                </button>
+              </div>
+            </nav>
+          ) : (
             <RoomSwitcher
               activeStage={state.activeStage}
               rawCoreQueue={state.rawCoreQueue}
@@ -1459,7 +1506,7 @@ export function App() {
             <div
               className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center ${
                 state.activeStage === 'majmua'
-                  ? 'top-[62px] sm:top-[72px]'
+                  ? 'top-[96px] sm:top-[108px]'
                   : state.activeStage === 'kon'
                     ? 'top-[142px] sm:top-[158px]'
                     : 'top-[104px] sm:top-[116px]'
@@ -1547,49 +1594,42 @@ export function App() {
                     </button>
 
                     <button
-                      id="majmua-razvedka-btn"
+                      id="majmua-arbitraj-btn"
                       type="button"
                       onClick={() => {
-                        geoAudio.playClick();
-                        setRazvedkaOpen(true);
+                        if (state.arbitrationPending) {
+                          handleRunArbitration();
+                        } else {
+                          handleSelectComplexRoom('ombor_1');
+                        }
                       }}
-                      className="hud-btn relative flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight"
+                      className={`flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight ${
+                        state.arbitrationPending
+                          ? 'hud-btn-arbitration text-amber-50'
+                          : 'hud-btn text-amber-100'
+                      }`}
                     >
-                      <span className="text-[10.5px] font-extrabold text-sky-200">
-                        🧭 Razvedka
-                      </span>
-                      <span className="font-mono-num text-[8.5px] font-bold text-amber-200/80">
-                        {state.explorationState.status === 'discovered'
-                          ? 'Kashf etildi!'
-                          : state.explorationState.status === 'surveying'
-                            ? `${Math.ceil(state.explorationState.remainingSeconds)}s`
-                            : `${state.unlockedMines.length}/3 kon`}
+                      <span className="text-[10.5px] font-extrabold">⚖ Arbitraj</span>
+                      <span className="font-mono-num text-[8.5px] font-bold text-amber-200/90">
+                        {state.arbitrationPending
+                          ? 'Tayyor!'
+                          : `${Math.ceil(state.arbitrationCooldown)}s`}
                       </span>
                     </button>
 
-                    {state.arbitrationPending ? (
-                      <button
-                        id="majmua-arbitraj-btn"
-                        type="button"
-                        onClick={() => handleRunArbitration()}
-                        className="hud-btn-arbitration flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight text-amber-50"
-                      >
-                        <span className="text-[10.5px] font-extrabold">⚖ Arbitraj</span>
-                        <span className="text-[8.5px] font-bold text-amber-100">Tayyor!</span>
-                      </button>
-                    ) : (
-                      <button
-                        id="majmua-xarita-btn"
-                        type="button"
-                        onClick={() => handleSelectStage('xarita')}
-                        className="hud-btn flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight text-amber-100"
-                      >
-                        <span className="text-[10.5px] font-extrabold">🗺 Xarita</span>
-                        <span className="text-[8.5px] font-medium text-amber-200/75">
-                          Tashqi ko‘r.
-                        </span>
-                      </button>
-                    )}
+                    <button
+                      id="majmua-konlar-btn"
+                      type="button"
+                      onClick={() => handleSelectStage('kon')}
+                      className="hud-btn flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight text-amber-100"
+                    >
+                      <span className="text-[10.5px] font-extrabold text-yellow-200">
+                        ⛏ Konlar
+                      </span>
+                      <span className="font-mono-num text-[8.5px] font-bold text-amber-200/80">
+                        {state.unlockedMines.length}/3 kon
+                      </span>
+                    </button>
                   </div>
                 </footer>
               )}
@@ -1614,19 +1654,55 @@ export function App() {
                 </div>
               )}
 
-              {/* Optional Mini-o‘yin Boost Pill in Single-Room View */}
+              {/* Outdoor Konlar Utility Strip (Razvedka + Xarita + Mini-o‘yin) or Single-Room Mini-o‘yin */}
               <div className="pointer-events-none fixed inset-x-0 bottom-[80px] z-20 flex justify-center px-3 sm:bottom-[90px]">
-                <button
-                  id="btn-open-minigame"
-                  type="button"
-                  onClick={() => handleOpenMiniGameForStage(state.activeStage)}
-                  className="hud-glass pointer-events-auto flex items-center gap-1.5 rounded-full px-3 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:text-xs"
-                >
-                  <span>🎮 Mini-o‘yin (2×)</span>
-                  {state.bonusRewardRemaining > 0 && (
-                    <span className="font-mono-num text-[9.5px] text-amber-300">+25%</span>
+                <div className="pointer-events-auto flex items-center gap-1.5">
+                  {state.activeStage === 'kon' && (
+                    <>
+                      <button
+                        id="btn-kon-razvedka"
+                        type="button"
+                        onClick={() => {
+                          geoAudio.playClick();
+                          setRazvedkaOpen(true);
+                        }}
+                        className={`flex items-center gap-1 rounded-full px-3 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:text-xs ${
+                          state.explorationState.status === 'discovered'
+                            ? 'hud-btn-arbitration text-amber-50'
+                            : 'hud-glass text-sky-200 hover:border-sky-300/75'
+                        }`}
+                      >
+                        <span>🧭 Razvedka</span>
+                        {state.explorationState.status === 'surveying' && (
+                          <span className="font-mono-num text-[9.5px] text-amber-300">
+                            {Math.ceil(state.explorationState.remainingSeconds)}s
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        id="btn-kon-xarita"
+                        type="button"
+                        onClick={() => handleSelectStage('xarita')}
+                        className="hud-glass flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold text-amber-100 shadow-md backdrop-blur-md transition hover:border-amber-300/75 sm:text-xs"
+                      >
+                        <span>🗺 Xarita</span>
+                      </button>
+                    </>
                   )}
-                </button>
+
+                  <button
+                    id="btn-open-minigame"
+                    type="button"
+                    onClick={() => handleOpenMiniGameForStage(state.activeStage)}
+                    className="hud-glass flex items-center gap-1.5 rounded-full px-3 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:text-xs"
+                  >
+                    <span>🎮 Mini-o‘yin (2×)</span>
+                    {state.bonusRewardRemaining > 0 && (
+                      <span className="font-mono-num text-[9.5px] text-amber-300">+25%</span>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <BottomBar

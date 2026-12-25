@@ -48,7 +48,7 @@ export function EventOverlays({
         <div
           className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3 ${
             activeStage === 'majmua'
-              ? 'top-[62px] sm:top-[72px]'
+              ? 'top-[96px] sm:top-[108px]'
               : activeStage === 'kon'
                 ? 'top-[142px] sm:top-[156px]'
                 : 'top-[104px] sm:top-[116px]'
@@ -110,7 +110,7 @@ export function EventOverlays({
         <div
           className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3 ${
             activeStage === 'majmua'
-              ? 'top-[62px] sm:top-[72px]'
+              ? 'top-[96px] sm:top-[108px]'
               : activeStage === 'kon'
                 ? 'top-[142px] sm:top-[156px]'
                 : 'top-[104px] sm:top-[116px]'

@@ -134,25 +134,19 @@ export function isComplexRoomUnlocked(state: GameState, roomId: ComplexRoomId): 
 }
 
 export const COMPLEX_ROOM_ORDER: ComplexRoomId[] = [
-  'kon_1',
-  'kon_mis',
-  'kon_temir',
-  'razvedka_ofisi',
   'kesish_1',
-  'kesish_2',
   'ombor_1',
-  'ombor_ext',
   'maydalash_1',
-  'maydalash_2',
-  'tamir_ustaxonasi',
   'lab_1',
+  'kesish_2',
+  'maydalash_2',
   'lab_2',
+  'tamir_ustaxonasi',
+  'ombor_ext',
 ];
 
 export function getUnlockedInspectableRooms(state: GameState): ComplexRoomId[] {
-  return COMPLEX_ROOM_ORDER.filter(
-    (id) => id !== 'razvedka_ofisi' && isComplexRoomUnlocked(state, id)
-  );
+  return COMPLEX_ROOM_ORDER.filter((id) => isComplexRoomUnlocked(state, id));
 }
 
 export function getFullViewStageForRoom(roomId: ComplexRoomId): StageId {
