@@ -25,6 +25,21 @@ export function RoomSwitcher({
       className="pointer-events-none fixed inset-x-0 top-[60px] z-20 flex justify-center px-1.5 sm:top-[70px] sm:px-4"
     >
       <div className="hud-glass pointer-events-auto inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full p-1 sm:gap-1">
+        {/* Majmua (Unified Cutaway View) */}
+        <button
+          id="room-tab-majmua"
+          type="button"
+          onClick={() => onSelectStage('majmua')}
+          aria-pressed={activeStage === 'majmua'}
+          className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-extrabold tracking-tight transition sm:px-3 sm:py-1.5 sm:text-xs ${
+            activeStage === 'majmua'
+              ? 'border border-amber-300 bg-gradient-to-b from-amber-500/45 to-amber-800/55 text-amber-50 shadow-[0_0_12px_rgba(245,184,46,0.35)]'
+              : 'border border-amber-300/40 bg-amber-500/15 text-amber-200 hover:bg-amber-400/25'
+          }`}
+        >
+          <span>← Majmua</span>
+        </button>
+
         {/* Xarita */}
         <button
           id="room-tab-xarita"

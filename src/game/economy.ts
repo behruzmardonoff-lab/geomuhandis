@@ -115,10 +115,11 @@ export function calculateShiftFixedCosts(state: GameState): FixedCostBreakdown {
   const machines = getTotalMachineUnits(state);
 
   const salaries = Math.round((workers * 18 + state.mechanicCount * 32) * res.wageEnergyMult);
-  const electricity = Math.round(machines * 10 * res.wageEnergyMult);
+  const electricity = Math.round((machines * 10 + state.unlockedBays.length * 8) * res.wageEnergyMult);
   const rawMaint = Math.round(machines * 7 * res.wageEnergyMult);
   const mechanicSavings = state.mechanicCount * 16;
-  const maintenance = Math.max(15, rawMaint - mechanicSavings);
+  const workshopMult = state.unlockedBays.includes('tamir_ustaxonasi') ? 0.75 : 1.0;
+  const maintenance = Math.max(12, Math.round((rawMaint - mechanicSavings) * workshopMult));
   const loanInterest =
     state.credit.debt > 0 ? Math.round(state.credit.debt * state.credit.interestRate) : 0;
 
@@ -301,8 +302,11 @@ export function createRandomEvent(
   eventId: number,
   state: GameState
 ): ActiveRandomEvent {
-  const autoRepairSec =
+  const baseRepair =
     state.mechanicCount > 0 ? Math.max(4, Math.round(18 - state.mechanicCount * 3.2)) : 28;
+  const autoRepairSec = state.unlockedBays.includes('tamir_ustaxonasi')
+    ? Math.max(3, Math.round(baseRepair * 0.5))
+    : baseRepair;
 
   const roll = Math.random();
   if (roll < 0.34) {

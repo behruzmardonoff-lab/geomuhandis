@@ -1,6 +1,7 @@
 import { createInitialContracts } from './economy';
 import type {
   AssayReport,
+  ExpandableBayId,
   ExplorationOutcome,
   ExplorationSectorId,
   ExplorationState,
@@ -137,11 +138,11 @@ export function createInitialExplorationState(): ExplorationState {
 
 export function createInitialState(): GameState {
   return {
-    version: 5,
+    version: 6,
     companyName: 'GeoMuhandis',
     storyNote:
       'Bankrot bo‘lgan geologik partiya qo‘lingizda. $2,500 boshlang‘ich sarmoya bilan 9 bosqichli majmuani tiklang.',
-    activeStage: 'kesish',
+    activeStage: 'majmua',
     cash: 2500,
     totalEarned: 0,
     rawCoreQueue: INITIAL_RAW_CORE_QUEUE,
@@ -163,6 +164,7 @@ export function createInitialState(): GameState {
     pendingLogistics: 4,
     activeMine: 'oltin',
     unlockedMines: ['oltin'],
+    unlockedBays: [],
     richGoldBonus: 0,
     explorationState: createInitialExplorationState(),
     arbitrationPending: true,
@@ -396,11 +398,25 @@ export function loadGameState(): GameState {
     const parsed = JSON.parse(raw) as Partial<GameState>;
     if (!parsed || typeof parsed !== 'object') return fallback;
 
-    const validStages: StageId[] = ['xarita', 'kon', 'kesish', 'ombor', 'maydalash', 'lab'];
+    const validStages: StageId[] = ['majmua', 'xarita', 'kon', 'kesish', 'ombor', 'maydalash', 'lab'];
     const validStage: StageId =
-      parsed.activeStage && validStages.includes(parsed.activeStage)
-        ? parsed.activeStage
-        : 'kesish';
+      (parsed.version ?? 0) < 6
+        ? 'majmua'
+        : parsed.activeStage && validStages.includes(parsed.activeStage)
+          ? parsed.activeStage
+          : 'majmua';
+
+    const validBayIds: ExpandableBayId[] = [
+      'kesish_2',
+      'maydalash_2',
+      'ombor_ext',
+      'lab_2',
+      'tamir_ustaxonasi',
+      'razvedka_ofisi',
+    ];
+    const unlockedBays: ExpandableBayId[] = Array.isArray(parsed.unlockedBays)
+      ? parsed.unlockedBays.filter((b): b is ExpandableBayId => validBayIds.includes(b as ExpandableBayId))
+      : [];
 
     const rawUnlocked = Array.isArray(parsed.unlockedMines)
       ? parsed.unlockedMines.filter(
@@ -445,7 +461,7 @@ export function loadGameState(): GameState {
     return {
       ...fallback,
       ...parsed,
-      version: 4,
+      version: 6,
       activeStage: validStage,
       cash: typeof parsed.cash === 'number' && Number.isFinite(parsed.cash) ? parsed.cash : fallback.cash,
       totalEarned:
@@ -522,6 +538,7 @@ export function loadGameState(): GameState {
           : fallback.pendingLogistics,
       activeMine,
       unlockedMines,
+      unlockedBays,
       richGoldBonus:
         typeof parsed.richGoldBonus === 'number' && Number.isFinite(parsed.richGoldBonus)
           ? Math.max(0, parsed.richGoldBonus)

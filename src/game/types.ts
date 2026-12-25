@@ -1,4 +1,5 @@
 export type StageId =
+  | 'majmua'
   | 'xarita'
   | 'kon'
   | 'kesish'
@@ -7,6 +8,29 @@ export type StageId =
   | 'lab';
 
 export type MineType = 'oltin' | 'mis' | 'temir';
+
+export type ExpandableBayId =
+  | 'kesish_2'
+  | 'maydalash_2'
+  | 'ombor_ext'
+  | 'lab_2'
+  | 'tamir_ustaxonasi'
+  | 'razvedka_ofisi';
+
+export type ComplexRoomId =
+  | 'kon_1'
+  | 'kon_mis'
+  | 'kon_temir'
+  | 'razvedka_ofisi'
+  | 'kesish_1'
+  | 'ombor_1'
+  | 'maydalash_1'
+  | 'kesish_2'
+  | 'ombor_ext'
+  | 'maydalash_2'
+  | 'tamir_ustaxonasi'
+  | 'lab_1'
+  | 'lab_2';
 
 export type ExplorationSectorId = 'shimol' | 'tog' | 'vodi';
 
@@ -136,6 +160,7 @@ export interface GameState {
   pendingLogistics: number;
   activeMine: MineType;
   unlockedMines: MineType[];
+  unlockedBays: ExpandableBayId[];
   richGoldBonus: number;
   explorationState: ExplorationState;
   arbitrationPending: boolean;

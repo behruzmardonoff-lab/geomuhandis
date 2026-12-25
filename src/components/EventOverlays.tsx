@@ -47,7 +47,11 @@ export function EventOverlays({
       {activeEvent && (
         <div
           className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3 ${
-            activeStage === 'kon' ? 'top-[142px] sm:top-[156px]' : 'top-[104px] sm:top-[116px]'
+            activeStage === 'majmua'
+              ? 'top-[62px] sm:top-[72px]'
+              : activeStage === 'kon'
+                ? 'top-[142px] sm:top-[156px]'
+                : 'top-[104px] sm:top-[116px]'
           }`}
         >
           {activeEvent.kind === 'breakdown' ? (
@@ -105,7 +109,11 @@ export function EventOverlays({
       {shiftToast && !activeEvent && (
         <div
           className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3 ${
-            activeStage === 'kon' ? 'top-[142px] sm:top-[156px]' : 'top-[104px] sm:top-[116px]'
+            activeStage === 'majmua'
+              ? 'top-[62px] sm:top-[72px]'
+              : activeStage === 'kon'
+                ? 'top-[142px] sm:top-[156px]'
+                : 'top-[104px] sm:top-[116px]'
           }`}
         >
           <button
