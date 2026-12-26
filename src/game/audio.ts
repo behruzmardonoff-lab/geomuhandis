@@ -46,28 +46,9 @@ class GeoAudioEngine {
     osc.stop(now + 0.06);
   }
 
+  /** Single crisp upgrade sound (elastic bounce pop). */
   public playUpgrade(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const notes = [440, 554.37, 659.25];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const start = now + idx * 0.055;
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.linearRampToValueAtTime(0.085, start + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.18);
-    });
+    this.playUpgradeBounce();
   }
 
   private tone(freq: number, start: number, dur: number, vol: number, type: OscillatorType = 'sine'): void {

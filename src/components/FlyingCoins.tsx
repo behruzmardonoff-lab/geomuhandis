@@ -33,7 +33,7 @@ export function FlyingCoins({ cash, contractsCompleted }: FlyingCoinsProps) {
     const target = document.getElementById('hud-cash-value');
     if (!target) return;
     const tr = target.getBoundingClientRect();
-    const tx = tr.left + Math.min(20, tr.width / 2);
+    const tx = tr.right + 14; // land just right of the digits so they stay readable
     const ty = tr.top + tr.height / 2;
 
     const count = gain >= 400 ? 6 : gain >= 120 ? 5 : gain >= 40 ? 4 : 3;
@@ -54,7 +54,7 @@ export function FlyingCoins({ cash, contractsCompleted }: FlyingCoinsProps) {
         [
           { transform: `translate(${ox}px, ${oy}px) scale(0.4)`, opacity: 0 },
           { transform: `translate(${midX}px, ${midY}px) scale(1.15)`, opacity: 1, offset: 0.35 },
-          { transform: `translate(${tx}px, ${ty}px) scale(0.55)`, opacity: 0.9 },
+          { transform: `translate(${tx}px, ${ty}px) scale(0.3)`, opacity: 0 },
         ],
         { duration: 720, delay, easing: 'cubic-bezier(0.45, 0.05, 0.4, 1)', fill: 'both' }
       );

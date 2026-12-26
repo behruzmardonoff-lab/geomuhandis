@@ -2,10 +2,9 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { isComplexRoomUnlocked, LOCKED_BAY_CATALOG } from '../game/bays';
-import { geoAudio } from '../game/audio';
 import { SHIFT_DURATION_SECONDS } from '../game/economy';
 import { formatMoney, MAX_VISIBLE_TRUCKS } from '../game/state';
-import type { ComplexRoomId, ExpandableBayId, GameState } from '../game/types';
+import type { ComplexRoomId, ExpandableBayId, GameState, StageId } from '../game/types';
 import { buildKesishInterior } from './builders/kesishBuilder';
 import {
   buildEritishInterior,
@@ -28,6 +27,8 @@ export interface ComplexSceneProps {
   selectedRoomId: ComplexRoomId | null;
   inspectorOpen: boolean;
   arbitrationPulseNonce?: number;
+  /** Stage of an active breakdown event (🔧 bubble shows only while this is set). */
+  breakdownStage?: StageId | null;
   onSelectRoom: (roomId: ComplexRoomId) => void;
   onKonProduced: (screenX: number, screenY: number) => void;
   onKesishProduced: (screenX: number, screenY: number) => void;
@@ -315,6 +316,7 @@ export function ComplexScene({
   selectedRoomId,
   inspectorOpen,
   arbitrationPulseNonce,
+  breakdownStage,
   onSelectRoom,
   onKonProduced,
   onKesishProduced,
@@ -328,6 +330,7 @@ export function ComplexScene({
     selectedRoomId,
     inspectorOpen,
     arbitrationPulseNonce,
+    breakdownStage,
     onSelectRoom,
     onKonProduced,
     onKesishProduced,
@@ -340,6 +343,7 @@ export function ComplexScene({
     selectedRoomId,
     inspectorOpen,
     arbitrationPulseNonce,
+    breakdownStage,
     onSelectRoom,
     onKonProduced,
     onKesishProduced,
@@ -1641,8 +1645,8 @@ export function ComplexScene({
     let prevLevels: Record<string, number> | null = null;
     const prevUnlocked: Record<string, boolean> = {};
     let microTimer = 3.0;
-    let pendingFix: { t: number; pos: THREE.Vector3 } | null = null;
-    const juiceBounce = (roomId: string, withSound: boolean) => {
+    let prevBreakdownStage: StageId | null = null;
+    const juiceBounce = (roomId: string) => {
       const g = roomMachineGroups[roomId];
       const def = INDOOR_ROOMS.find((r) => r.id === roomId);
       if (!g || !def) return;
@@ -1650,7 +1654,6 @@ export function ComplexScene({
       if (existing) existing.t = 0;
       else bounces.push({ group: g, baseScale: g.scale.x, t: 0 });
       bursts.burst(new THREE.Vector3(def.popupWorld.x, def.popupWorld.y + 0.4, def.popupWorld.z), 18);
-      if (withSound) geoAudio.playUpgradeBounce();
     };
 
     let rafId = 0;
@@ -1669,12 +1672,10 @@ export function ComplexScene({
       dayNight.update(dt, currState.shiftElapsed / SHIFT_DURATION_SECONDS);
       {
         const levels = roomLevelSnapshot(currState);
-        let bounced = false;
         if (prevLevels) {
           for (const id of Object.keys(levels)) {
             if (levels[id] > (prevLevels[id] ?? levels[id])) {
-              juiceBounce(id, !bounced);
-              bounced = true;
+              juiceBounce(id);
             }
           }
         }
@@ -1682,8 +1683,7 @@ export function ComplexScene({
         for (const def of INDOOR_ROOMS) {
           const u = isComplexRoomUnlocked(currState, def.id);
           if (def.id in prevUnlocked && u && !prevUnlocked[def.id]) {
-            juiceBounce(def.id, !bounced);
-            bounced = true;
+            juiceBounce(def.id);
           }
           prevUnlocked[def.id] = u;
         }
@@ -1699,32 +1699,44 @@ export function ComplexScene({
         }
         bursts.update(dt);
 
-        // Tiny occasional micro-icon bubbles (max 3 live, spaced out)
-        microTimer -= dt;
-        if (pendingFix) {
-          pendingFix.t -= dt;
-          if (pendingFix.t <= 0) {
-            microIcons.spawn('✓', pendingFix.pos);
-            pendingFix = null;
+        // Tiny micro-icon bubbles: 🔧 ONLY during a real breakdown, ✓ when it is fixed
+        const bStage = propsRef.current.breakdownStage ?? null;
+        const stageRooms: Record<string, string[]> = {
+          kesish: ['kesish_1'],
+          maydalash: ['maydalash_1'],
+          ombor: ['ombor_1'],
+          lab: ['lab_eritish', 'lab_tahlil'],
+        };
+        const roomPos = (id: string) => {
+          const r = INDOOR_ROOMS.find((x) => x.id === id);
+          return r
+            ? new THREE.Vector3(r.popupWorld.x, r.popupWorld.y + 0.9, r.popupWorld.z)
+            : null;
+        };
+        if (bStage !== prevBreakdownStage) {
+          if (!bStage && prevBreakdownStage) {
+            const ids = stageRooms[prevBreakdownStage] ?? [];
+            ids.forEach((id) => {
+              const p = roomPos(id);
+              if (p) microIcons.spawn('✓', p);
+            });
           }
+          prevBreakdownStage = bStage;
+          microTimer = 0;
         }
+        microTimer -= dt;
         if (microTimer <= 0) {
-          microTimer = 4 + Math.random() * 4;
-          const open = INDOOR_ROOMS.filter((r) => isComplexRoomUnlocked(currState, r.id));
-          const room = open[Math.floor(Math.random() * open.length)];
-          if (room) {
-            const pos = new THREE.Vector3(
-              room.popupWorld.x + (Math.random() - 0.5) * 1.6,
-              room.popupWorld.y + 0.9,
-              room.popupWorld.z + (Math.random() - 0.5) * 0.8
-            );
-            const roll = Math.random();
-            if (boostActive && roll < 0.6) microIcons.spawn('⚡', pos);
-            else if (roll < 0.5 && !pendingFix) {
-              microIcons.spawn('🔧', pos);
-              pendingFix = { t: 1.8, pos: pos.clone() };
-            } else if (room.id === 'lab_tahlil' || room.id === 'lab_eritish') microIcons.spawn('💎', pos);
-            else if (boostActive) microIcons.spawn('⚡', pos);
+          microTimer = 3.2;
+          if (bStage) {
+            (stageRooms[bStage] ?? []).forEach((id) => {
+              const p = roomPos(id);
+              if (p) microIcons.spawn('🔧', p);
+            });
+          } else if (boostActive && Math.random() < 0.5) {
+            const open = INDOOR_ROOMS.filter((r) => isComplexRoomUnlocked(currState, r.id));
+            const room = open[Math.floor(Math.random() * open.length)];
+            const p = room ? roomPos(room.id) : null;
+            if (p) microIcons.spawn('⚡', p);
           }
         }
         microIcons.update(dt);

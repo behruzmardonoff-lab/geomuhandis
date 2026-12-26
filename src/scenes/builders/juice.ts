@@ -25,8 +25,8 @@ interface Key {
 const KEYS: Key[] = [
   { t: 0.0, sun: '#ffe3b8', sunI: 1.5, amb: 0.46, hemi: 0.74, pos: [24, 20, 18], dusk: 0 },
   { t: 0.32, sun: '#fff4d6', sunI: 1.75, amb: 0.42, hemi: 0.76, pos: [16, 29, 20], dusk: 0 },
-  { t: 0.68, sun: '#ffa65c', sunI: 1.4, amb: 0.5, hemi: 0.72, pos: [6, 17, 24], dusk: 0.45 },
-  { t: 1.0, sun: '#b8a6d6', sunI: 1.0, amb: 0.66, hemi: 0.8, pos: [-6, 14, 22], dusk: 1 },
+  { t: 0.68, sun: '#ffb26e', sunI: 1.5, amb: 0.56, hemi: 0.8, pos: [6, 17, 24], dusk: 0.45 },
+  { t: 1.0, sun: '#d2bfe0', sunI: 1.2, amb: 0.8, hemi: 0.95, pos: [-6, 14, 22], dusk: 1 },
 ];
 
 const tmpA = new THREE.Color();
@@ -67,7 +67,7 @@ export function createDayProfile(): DayProfile {
 }
 
 export interface DayNightRig {
-  update: (dt: number, shiftFrac: number) => void;
+  update: (dt: number, shiftFrac: number, tint?: THREE.Color) => void;
 }
 
 /**
@@ -110,7 +110,7 @@ export function createDayNightRig(
   const glow = new THREE.Color('#ffc766');
 
   return {
-    update(dt, shiftFrac) {
+    update(dt, shiftFrac, tint) {
       sampleDayProfile(shiftFrac, target);
       const k = initialised ? Math.min(1, dt * 1.8) : 1;
       initialised = true;
@@ -122,6 +122,7 @@ export function createDayNightRig(
       cur.dusk += (target.dusk - cur.dusk) * k;
 
       sun.color.copy(cur.sunColor);
+      if (tint) sun.color.multiply(tint);
       sun.intensity = cur.sunIntensity;
       ambient.intensity = cur.ambientIntensity;
       hemi.intensity = cur.hemiIntensity;

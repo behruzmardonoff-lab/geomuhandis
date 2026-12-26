@@ -1394,6 +1394,32 @@ export function KonScene({
       cap.position.set(hx, 0.46, -2.92);
       oltinPropsGroup.add(cap);
     }
+    // Oltin: wooden sluice box with riffles + gold pans
+    const sluice = new THREE.Group();
+    sluice.position.set(-6.4, 0.34, -2.9);
+    sluice.rotation.set(0, 0.25, 0.12);
+    const sluiceTrough = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.6), darkOakMat);
+    sluiceTrough.castShadow = true;
+    sluice.add(sluiceTrough);
+    for (let r = 0; r < 7; r++) {
+      const riffle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.52), goldProMat);
+      riffle.position.set(-1.0 + r * 0.33, 0.12, 0);
+      sluice.add(riffle);
+    }
+    for (const lx of [-1.0, 1.0]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), darkOakMat);
+      leg.position.set(lx, -0.3, 0.2);
+      sluice.add(leg);
+    }
+    oltinPropsGroup.add(sluice);
+    for (const [px, pz] of [[-5.5, -2.2], [-5.15, -2.0]]) {
+      const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.06, 14), steelMat);
+      pan.position.set(px, 0.07, pz);
+      oltinPropsGroup.add(pan);
+      const nugget = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), goldProMat);
+      nugget.position.set(px, 0.13, pz);
+      oltinPropsGroup.add(nugget);
+    }
     scene.add(oltinPropsGroup);
 
     // (B) MIS BIOME PROPS: Turquoise/verdigris oxidized streaks, copper leaching water basin/tanks, copper-orange industrial pipes
@@ -1561,6 +1587,28 @@ export function KonScene({
       rAccent.position.set(mx + 0.22, my + 0.26, mz + 0.14);
       rAccent.scale.setScalar(sc * 0.58);
       temirPropsGroup.add(rAccent);
+    }
+    // Temir: dark slag piles + angled steel conveyor silhouette
+    for (const [sx, sz, sr] of [[6.5, -2.4, 0.7], [5.7, -3.1, 0.55], [-6.6, -3.0, 0.62]]) {
+      const slag = new THREE.Mesh(new THREE.ConeGeometry(sr, sr * 1.15, 7), cliffDarkMat);
+      slag.position.set(sx, sr * 0.5, sz);
+      slag.castShadow = true;
+      temirPropsGroup.add(slag);
+    }
+    const conveyorGrp = new THREE.Group();
+    conveyorGrp.position.set(-6.2, 0.7, -1.9);
+    conveyorGrp.rotation.set(0, 0.2, 0.3);
+    const beltBody = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 0.5), gunmetalMat);
+    beltBody.castShadow = true;
+    conveyorGrp.add(beltBody);
+    const beltTop = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.04, 0.4), treadMat);
+    beltTop.position.y = 0.09;
+    conveyorGrp.add(beltTop);
+    temirPropsGroup.add(conveyorGrp);
+    for (const lx of [-6.9, -5.5]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, lx < -6 ? 0.45 : 0.95, 0.1), steelMat);
+      strut.position.set(lx, lx < -6 ? 0.22 : 0.47, -1.75);
+      temirPropsGroup.add(strut);
     }
     temirPropsGroup.visible = false;
     scene.add(temirPropsGroup);
@@ -1825,6 +1873,8 @@ export function KonScene({
       root.add(hitMesh);
       interactableHitboxes.push({ kind: 'mineTerrace', mine, mesh: hitMesh });
 
+      // Only the selected mine biome is shown; mines are switched via the selector pill.
+      root.visible = false;
       scene.add(root);
 
       terraceHandles.push({
@@ -1862,6 +1912,7 @@ export function KonScene({
     oltinHitMesh.position.y = 0.4;
     oltinPlaqueGroup.add(oltinHitMesh);
     interactableHitboxes.push({ kind: 'mineTerrace', mine: 'oltin', mesh: oltinHitMesh });
+    oltinPlaqueGroup.visible = false;
     scene.add(oltinPlaqueGroup);
 
     // --- 3. Stage 1: 4 Buyable Yellow-Dashed Drill Rig Slots (`rigSlots`) ---
@@ -2017,10 +2068,10 @@ export function KonScene({
 
     // --- 5. Two-Lane Dusty Dirt Haul Road, Raised Loading Ramp & Yellow Haul Trucks ---
     const roadZ = 4.84;
-    const OUTBOUND_LANE_Z = 4.22; // North lane: drives +X (loading & departing toward Majmua)
-    const INBOUND_LANE_Z = 5.46; // South lane: drives -X (returning empty from Majmua)
+    const OUTBOUND_LANE_Z = 4.05; // North lane: drives +X (loading & departing toward Majmua)
+    const INBOUND_LANE_Z = 5.62; // South lane: drives -X (returning empty from Majmua)
     const TRUCK_LENGTH = 2.4;
-    const MIN_TRUCK_GAP = TRUCK_LENGTH + 2.2; // 4.6 units strict minimum center-to-center spacing
+    const MIN_TRUCK_GAP = TRUCK_LENGTH + 2.4; // 4.8 units strict minimum center-to-center spacing
     const ROAD_MIN_X = -7.6;
     const ROAD_MAX_X = 7.8;
 
@@ -2053,8 +2104,8 @@ export function KonScene({
 
     const coneGeo = new THREE.ConeGeometry(0.12, 0.34, 8);
     for (const [cx, cz] of [
-      [2.85, 2.98],
-      [5.45, 2.98],
+      [2.85, 3.3],
+      [5.45, 3.3],
       [5.65, 1.05],
     ]) {
       const cone = new THREE.Mesh(coneGeo, coneOrangeMat);
@@ -2180,6 +2231,40 @@ export function KonScene({
     };
     syncTrucks();
 
+    // Worker walkways: loop around the west + south side of the Markirovka canopy (clear of poles/crates)
+    const wpWestNorth = new THREE.Vector3(-1.15, 0, 0.2);
+    const wpWestSouth = new THREE.Vector3(-1.15, 0, 3.0);
+    const wpSouthEast = new THREE.Vector3(1.5, 0, 3.0);
+    const walkPrev = new THREE.Vector3();
+    const walkTmp = new THREE.Vector3();
+    const walkPath = (
+      w: GeologistActor,
+      pts: THREE.Vector3[],
+      t: number
+    ) => {
+      walkPrev.copy(w.group.position);
+      let total = 0;
+      for (let k = 1; k < pts.length; k++) total += pts[k].distanceTo(pts[k - 1]);
+      let d = Math.min(1, Math.max(0, t)) * total;
+      let k = 1;
+      for (; k < pts.length - 1; k++) {
+        const seg = pts[k].distanceTo(pts[k - 1]);
+        if (d <= seg) break;
+        d -= seg;
+      }
+      const a = pts[k - 1];
+      const b = pts[k];
+      const seg = Math.max(1e-4, a.distanceTo(b));
+      walkTmp.lerpVectors(a, b, Math.min(1, d / seg));
+      w.group.position.x = walkTmp.x;
+      w.group.position.z = walkTmp.z;
+      const dx = walkTmp.x - walkPrev.x;
+      const dz = walkTmp.z - walkPrev.z;
+      if (dx * dx + dz * dz > 1e-8) {
+        w.group.lookAt(walkTmp.x + dx, 0, walkTmp.z + dz);
+      }
+    };
+
     // --- 6. Animated Yellow-Hardhat Field Workers & Geologists ---
     const workers: GeologistActor[] = [];
     const syncWorkers = () => {
@@ -2193,8 +2278,8 @@ export function KonScene({
           geologistMats,
           isGeologist,
           new THREE.Vector3(rigTarget.x, 0, rigTarget.z + 1.15),
-          new THREE.Vector3(0.85 + (idx % 2 === 0 ? -0.45 : 0.45), 0, 2.75),
-          new THREE.Vector3(2.95, 0, 1.85 + (idx % 2 === 0 ? -0.24 : 0.24)),
+          new THREE.Vector3(-1.15, 0, 1.45 + (idx % 2 === 0 ? 0 : 0.7)),
+          new THREE.Vector3(3.1 + (idx % 2 === 0 ? -0.2 : 0.2), 0, 3.0),
           (idx * 0.37) % 1
         );
         workers.push(w);
@@ -2324,8 +2409,9 @@ export function KonScene({
       const hitObj = hits[0].object;
       const entry = interactableHitboxes.find((h) => h.mesh === hitObj);
       if (!entry) return;
+      if (entry.kind === 'mineTerrace') return; // terrace pads are hidden; use the mine selector pill
 
-      if (entry.kind === 'mineTerrace' && entry.mine) {
+      if ((entry.kind as string) === 'mineTerrace' && entry.mine) {
         const isUnlocked = propsRef.current.unlockedMines.includes(entry.mine);
         if (isUnlocked) {
           propsRef.current.onSelectMine(entry.mine);
@@ -2395,12 +2481,16 @@ export function KonScene({
     let rafId = 0;
 
     const dayNight = createDayNightRig(scene, sunLight, ambientLight, hemiLight, 0.9);
+    const biomeSunTint = new THREE.Color();
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       prevTime = now;
-      dayNight.update(dt, (propsRef.current.shiftElapsed ?? 0) / SHIFT_DURATION_SECONDS);
+      biomeSunTint.setHex(
+        propsRef.current.activeMine === 'mis' ? 0xffe1b8 : propsRef.current.activeMine === 'temir' ? 0xf0f6ff : 0xfff2d2
+      );
+      dayNight.update(dt, (propsRef.current.shiftElapsed ?? 0) / SHIFT_DURATION_SECONDS, biomeSunTint);
 
       const {
         rigSlots: currRigSlots,
@@ -2780,6 +2870,30 @@ export function KonScene({
         tr.group.position.x = tr.x;
       });
 
+      // Hard separation pass: no two trucks in the same lane may ever be closer than MIN_TRUCK_GAP.
+      {
+        const lane = (inbound: boolean) =>
+          trucks
+            .filter((t) => t.mode === 'shuttle' && (t.phase === 'returning') === inbound)
+            .sort((a, b) => a.x - b.x);
+        const out = lane(false);
+        for (let k = out.length - 2; k >= 0; k--) {
+          const maxX = out[k + 1].x - MIN_TRUCK_GAP;
+          if (out[k].x > maxX) {
+            out[k].x = maxX;
+            out[k].group.position.x = maxX;
+          }
+        }
+        const inn = lane(true);
+        for (let k = 1; k < inn.length; k++) {
+          const minX = inn[k - 1].x + MIN_TRUCK_GAP;
+          if (inn[k].x < minX) {
+            inn[k].x = minX;
+            inn[k].group.position.x = minX;
+          }
+        }
+      }
+
       // Update Geologists & Field Workers: Rig -> Logging Tent -> Loading Ramp
       const markSpeed = (1.0 + (mLvl - 1) * 0.22) * globalMult;
       for (let i = 0; i < workers.length; i++) {
@@ -2788,8 +2902,13 @@ export function KonScene({
 
         if (w.phase === 'toRig') {
           w.t += dt * wSpeed * 0.65;
-          w.group.position.lerpVectors(w.stackPos, w.rigPos, Math.min(1, w.t));
-          w.group.lookAt(w.rigPos.x, 0, w.rigPos.z);
+          walkPath(
+            w,
+            w.rigPos.x > -1.5
+              ? [w.stackPos, wpWestSouth, wpWestNorth, w.rigPos]
+              : [w.stackPos, wpWestSouth, w.rigPos],
+            w.t
+          );
           const swing = Math.sin(now * 0.011 * globalMult + w.bobOffset) * 0.45;
           w.leftLeg.rotation.x = swing;
           w.rightLeg.rotation.x = -swing;
@@ -2814,8 +2933,11 @@ export function KonScene({
           }
         } else if (w.phase === 'toBench') {
           w.t += dt * wSpeed * 0.68;
-          w.group.position.lerpVectors(w.rigPos, w.benchPos, Math.min(1, w.t));
-          w.group.lookAt(w.benchPos.x, 0, w.benchPos.z);
+          walkPath(
+            w,
+            w.rigPos.x > -1.5 ? [w.rigPos, wpWestNorth, w.benchPos] : [w.rigPos, w.benchPos],
+            w.t
+          );
           const swing = Math.sin(now * 0.01 * globalMult + w.bobOffset) * 0.42;
           w.leftLeg.rotation.x = swing;
           w.rightLeg.rotation.x = -swing;
@@ -2839,8 +2961,7 @@ export function KonScene({
           }
         } else {
           w.t += dt * wSpeed * 0.85;
-          w.group.position.lerpVectors(w.benchPos, w.stackPos, Math.min(1, w.t));
-          w.group.lookAt(w.stackPos.x, 0, w.stackPos.z);
+          walkPath(w, [w.benchPos, wpWestSouth, wpSouthEast, w.stackPos], w.t);
           const swing = Math.sin(now * 0.01 * globalMult + w.bobOffset) * 0.4;
           w.leftLeg.rotation.x = swing;
           w.rightLeg.rotation.x = -swing;

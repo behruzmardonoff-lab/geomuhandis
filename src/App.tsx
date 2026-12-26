@@ -1468,6 +1468,7 @@ export function App() {
           selectedRoomId={selectedComplexRoom}
           inspectorOpen={inspectorOpen}
           arbitrationPulseNonce={arbitrationPulseNonce}
+          breakdownStage={activeEvent?.kind === 'breakdown' ? activeEvent.targetStage : null}
           onSelectRoom={handleSelectComplexRoom}
           onKonProduced={handleCoreBoxTagged}
           onKesishProduced={handleComplexKesishProduced}
