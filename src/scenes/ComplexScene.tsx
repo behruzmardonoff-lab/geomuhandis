@@ -8,11 +8,7 @@ import { buildKesishInterior } from './builders/kesishBuilder';
 import { buildLabInterior } from './builders/labBuilder';
 import { buildMaydalashInterior } from './builders/maydalashBuilder';
 import { buildOmborInterior } from './builders/omborBuilder';
-import {
-  createCrushedGravelTrayMesh,
-  createDashedZoneGroup,
-  createHalfCoreMesh,
-} from './builders/shared';
+import { createDashedZoneGroup } from './builders/shared';
 
 export interface ComplexSceneProps {
   state: GameState;
@@ -41,124 +37,86 @@ interface IndoorRoomDef {
 }
 
 /**
- * Symmetrical Rectangular Building Footprint: 16.8 × 12.6 units
+ * Phase 7A Symmetrical Slot-Based Building Footprint: 16.8 × 12.6 units
  * X ∈ [-8.4, +8.4], Z ∈ [-6.3, +6.3]
- * - North Row (Z ∈ [-6.3, -1.5], 3 spacious rooms × 5.6 × 4.8):
- *     1. Kesish #1 ([-8.4, -2.8])
- *     2. Omborxona ([-2.8, +2.8])
- *     3. Maydalash #1 ([+2.8, +8.4])
- * - Central Corridor Band (Z ∈ [-1.5, +1.7], depth 3.2):
- *     Left Bay [-8.4, -6.0]: Ta’mir ustaxonasi (2.4 × 3.2)
- *     Wide Central Corridor [-6.0, +6.0]: #4a5560 (12.0 × 3.2) + Qabulxona Hall [-0.6, +0.6] × [+1.7, +6.3]
- *     Right Bay [+6.0, +8.4]: Ombor kengaytma (2.4 × 3.2)
- * - South Row (Z ∈ [+1.7, +6.3], 4 symmetrical rooms × 3.9 × 4.6):
- *     Kesish #2 ([-8.4, -4.5]), Laboratoriya #1 ([-4.5, -0.6]),
- *     Maydalash #2 ([+0.6, +4.5]), Lab #2 ([+4.5, +8.4])
+ * - North Row (Z ∈ [-6.3, -1.6], depth 4.7):
+ *     1. Kesish ([-8.4, -1.5], 6.9 × 4.7): 1 shared 105°C oven + 4 expandable sawSlots
+ *     5. Ta’mir ustaxonasi ([-1.5, +1.5], 3.0 × 4.7, locked bay)
+ *     3. Maydalash ([+1.5, +8.4], 6.9 × 4.7): Left crusherSlots | Center Bo‘lgich | Right pulverizerSlots
+ * - Wide Central Corridor (Z ∈ [-1.6, +1.1], 16.8 × 2.7)
+ * - South Row (Z ∈ [+1.1, +6.3], depth 5.2):
+ *     4. Laboratoriya #1 ([-8.4, -4.4], 4.0 × 5.2)
+ *     2. Markaziy Omborxona ([-4.4, +4.4], 8.8 × 5.2 — LARGEST ROOM! Dual side-by-side bays + 6 rackSlots + direct YUK QABUL dock)
+ *     6. Laboratoriya #2 ([+4.4, +8.4], 4.0 × 5.2, locked bay)
  */
 const INDOOR_ROOMS: IndoorRoomDef[] = [
   {
     id: 'kesish_1',
     plaqueNumber: '1',
-    cx: -5.6,
-    cz: -3.9,
-    w: 5.6,
-    d: 4.8,
+    cx: -4.95,
+    cz: -3.95,
+    w: 6.9,
+    d: 4.7,
     unlockedFloorHex: '#b8b2a6',
     plaquePos: [-7.85, -5.75],
-    popupWorld: new THREE.Vector3(-5.6, 1.35, -3.9),
+    popupWorld: new THREE.Vector3(-4.95, 1.35, -3.95),
   },
   {
     id: 'ombor_1',
     plaqueNumber: '2',
     cx: 0.0,
-    cz: -3.9,
-    w: 5.6,
-    d: 4.8,
+    cz: 3.7,
+    w: 8.8,
+    d: 5.2,
     unlockedFloorHex: '#bfa98a',
-    plaquePos: [-2.25, -2.05],
-    popupWorld: new THREE.Vector3(0.0, 1.35, -3.9),
+    plaquePos: [-3.85, 1.72],
+    popupWorld: new THREE.Vector3(0.0, 1.4, 3.7),
   },
   {
     id: 'maydalash_1',
     plaqueNumber: '3',
-    cx: 5.6,
-    cz: -3.9,
-    w: 5.6,
-    d: 4.8,
+    cx: 4.95,
+    cz: -3.95,
+    w: 6.9,
+    d: 4.7,
     unlockedFloorHex: '#aeb6bf',
-    plaquePos: [3.35, -2.05],
-    popupWorld: new THREE.Vector3(5.6, 1.35, -3.9),
-  },
-  {
-    id: 'kesish_2',
-    plaqueNumber: '5',
-    cx: -6.45,
-    cz: 4.0,
-    w: 3.9,
-    d: 4.6,
-    unlockedFloorHex: '#b8b2a6',
-    plaquePos: [-7.85, 2.25],
-    popupWorld: new THREE.Vector3(-6.45, 1.3, 4.0),
-    bayId: 'kesish_2',
+    plaquePos: [2.05, -5.75],
+    popupWorld: new THREE.Vector3(4.95, 1.35, -3.95),
   },
   {
     id: 'lab_1',
     plaqueNumber: '4',
-    cx: -2.55,
-    cz: 4.0,
-    w: 3.9,
-    d: 4.6,
+    cx: -6.4,
+    cz: 3.7,
+    w: 4.0,
+    d: 5.2,
     unlockedFloorHex: '#d8e3e8',
-    plaquePos: [-3.95, 2.25],
-    popupWorld: new THREE.Vector3(-2.55, 1.35, 4.0),
-  },
-  {
-    id: 'maydalash_2',
-    plaqueNumber: '6',
-    cx: 2.55,
-    cz: 4.0,
-    w: 3.9,
-    d: 4.6,
-    unlockedFloorHex: '#aeb6bf',
-    plaquePos: [1.15, 2.25],
-    popupWorld: new THREE.Vector3(2.55, 1.3, 4.0),
-    bayId: 'maydalash_2',
-  },
-  {
-    id: 'lab_2',
-    plaqueNumber: '7',
-    cx: 6.45,
-    cz: 4.0,
-    w: 3.9,
-    d: 4.6,
-    unlockedFloorHex: '#d8e3e8',
-    plaquePos: [5.05, 2.25],
-    popupWorld: new THREE.Vector3(6.45, 1.3, 4.0),
-    bayId: 'lab_2',
+    plaquePos: [-7.85, 1.72],
+    popupWorld: new THREE.Vector3(-6.4, 1.35, 3.7),
   },
   {
     id: 'tamir_ustaxonasi',
-    plaqueNumber: '8',
-    cx: -7.2,
-    cz: 0.1,
-    w: 2.4,
-    d: 3.2,
+    plaqueNumber: '5',
+    cx: 0.0,
+    cz: -3.95,
+    w: 3.0,
+    d: 4.7,
     unlockedFloorHex: '#b6bec6',
-    plaquePos: [-7.85, -1.05],
-    popupWorld: new THREE.Vector3(-7.2, 1.25, 0.1),
+    plaquePos: [-0.95, -5.75],
+    popupWorld: new THREE.Vector3(0.0, 1.25, -3.95),
     bayId: 'tamir_ustaxonasi',
   },
   {
-    id: 'ombor_ext',
-    plaqueNumber: '9',
-    cx: 7.2,
-    cz: 0.1,
-    w: 2.4,
-    d: 3.2,
-    unlockedFloorHex: '#bfa98a',
-    plaquePos: [6.55, -1.05],
-    popupWorld: new THREE.Vector3(7.2, 1.25, 0.1),
-    bayId: 'ombor_ext',
+    id: 'lab_2',
+    plaqueNumber: '6',
+    cx: 6.4,
+    cz: 3.7,
+    w: 4.0,
+    d: 5.2,
+    unlockedFloorHex: '#d8e3e8',
+    plaquePos: [4.95, 1.72],
+    popupWorld: new THREE.Vector3(6.4, 1.35, 3.7),
+    bayId: 'lab_2',
   },
 ];
 
@@ -641,33 +599,21 @@ export function ComplexScene({
     addStylizedTree(-9.9, -2.8, 1.02);
     addStylizedTree(9.9, -2.8, 1.02);
 
-    // --- 2. Wide Central Walkway Corridor (#4a5560, width 3.2 units) + Qabulxona Hall ---
+    // --- 2. Wide Central Walkway Corridor (#4a5560, full-width 16.8 × 2.7 at Z = -0.25) ---
     const corridorTex = createTiledFloorTexture(disposableTextures, '#455462', '#3b4854', 6);
-    corridorTex.repeat.set(8, 2);
+    corridorTex.repeat.set(10, 2);
     const corridorMat = new THREE.MeshStandardMaterial({ map: corridorTex, roughness: 0.84 });
 
-    const mainCorridor = new THREE.Mesh(new THREE.BoxGeometry(12.0, 0.05, 3.2), corridorMat);
-    mainCorridor.position.set(0, 0.045, 0.1);
+    const mainCorridor = new THREE.Mesh(new THREE.BoxGeometry(16.76, 0.05, 2.7), corridorMat);
+    mainCorridor.position.set(0, 0.045, -0.25);
     mainCorridor.receiveShadow = true;
     scene.add(mainCorridor);
 
     const runnerMat = new THREE.MeshStandardMaterial({ color: '#526373', roughness: 0.82 });
-    const mainRunner = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.01, 1.15), runnerMat);
-    mainRunner.position.set(0, 0.071, 0.1);
+    const mainRunner = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.01, 1.05), runnerMat);
+    mainRunner.position.set(0, 0.071, -0.25);
     mainRunner.receiveShadow = true;
     scene.add(mainRunner);
-
-    const entranceHall = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.05, 4.6),
-      new THREE.MeshStandardMaterial({ color: '#455462', roughness: 0.84 })
-    );
-    entranceHall.position.set(0, 0.045, 4.0);
-    entranceHall.receiveShadow = true;
-    scene.add(entranceHall);
-
-    const entranceRunner = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.01, 4.4), runnerMat);
-    entranceRunner.position.set(0, 0.071, 4.0);
-    scene.add(entranceRunner);
 
     // --- 3. Nine Symmetrical Indoor Rooms: Floors,Plaques, Locked Decals & Hitboxes ---
     const lockedDarkTex = createTiledFloorTexture(disposableTextures, '#262a31', '#2f353e', 5);
@@ -1014,146 +960,70 @@ export function ComplexScene({
     addWallWithDoors(-8.4, -6.3, 8.4, -6.3, [], 1.5); // North back wall
     addWallWithDoors(-8.4, -6.3, -8.4, 6.3, [], 1.42); // West back-left wall
     addWallWithDoors(8.4, -6.3, 8.4, 6.3, [], 0.38); // East front-right cutaway wall
-    addWallWithDoors(-8.4, 6.3, 8.4, 6.3, [{ pos: 0.0, width: 1.08 }], 0.38, 1.02); // South front cutaway wall + Qabulxona door
+    // South front cutaway wall with WIDE direct YUK QABUL -> Ombor double loading bay doors!
+    addWallWithDoors(-8.4, 6.3, 8.4, 6.3, [{ pos: 0.0, width: 2.35 }], 0.38, 1.08);
 
-    // North Row Interior Partitions & North Corridor Wall (Z = -1.5)
-    addWallWithDoors(-2.8, -6.3, -2.8, -1.5, [{ pos: -4.15, width: 0.92 }], 1.02, 0.88);
-    addWallWithDoors(2.8, -6.3, 2.8, -1.5, [{ pos: -4.2, width: 1.05 }], 1.02, 0.88);
+    // North Row Interior Partitions & North Corridor Wall (Z = -1.6)
+    addWallWithDoors(-1.5, -6.3, -1.5, -1.6, [], 1.02);
+    addWallWithDoors(1.5, -6.3, 1.5, -1.6, [], 1.02);
     addWallWithDoors(
       -8.4,
-      -1.5,
+      -1.6,
       8.4,
-      -1.5,
+      -1.6,
       [
-        { pos: -4.4, width: 1.05 }, // Kesish #1 corridor door
-        { pos: 0.0, width: 1.32 }, // Omborxona double corridor door
-        { pos: 4.4, width: 1.05 }, // Maydalash #1 corridor door
+        { pos: -4.15, width: 1.1 }, // Kesish corridor door
+        { pos: 0.0, width: 1.02 }, // Ta’mir ustaxonasi corridor door
+        { pos: 4.95, width: 1.1 }, // Maydalash corridor door
       ],
       0.92,
       0.86
     );
 
-    // Corridor-End Utility Bay Walls (X = -6.0 and X = +6.0, Z ∈ [-1.5, +1.7])
-    addWallWithDoors(-6.0, -1.5, -6.0, 1.7, [{ pos: 0.1, width: 0.96 }], 0.96, 0.86);
-    addWallWithDoors(6.0, -1.5, 6.0, 1.7, [{ pos: 0.1, width: 0.96 }], 0.96, 0.86);
-
-    // South Corridor Wall (Z = +1.7) with Real Doors into South Rooms + Qabulxona Archway
+    // South Corridor Wall (Z = +1.1) with Wide Double Doors into Dual-Bay Ombor + Lab Doors
     addWallWithDoors(
       -8.4,
-      1.7,
-      -0.6,
-      1.7,
-      [
-        { pos: -5.25, width: 0.96 }, // Kesish #2 corridor door
-        { pos: -2.55, width: 1.05 }, // Laboratoriya #1 corridor door
-      ],
-      0.78,
-      0.84
-    );
-    addWallWithDoors(
-      0.6,
-      1.7,
+      1.1,
       8.4,
-      1.7,
+      1.1,
       [
-        { pos: 2.55, width: 1.05 }, // Maydalash #2 corridor door
-        { pos: 5.25, width: 0.96 }, // Lab #2 corridor door
+        { pos: -6.4, width: 1.05 }, // Laboratoriya #1 corridor door
+        { pos: 0.0, width: 2.25 }, // Markaziy Omborxona wide double hub door
+        { pos: 6.4, width: 1.05 }, // Laboratoriya #2 corridor door
       ],
       0.78,
       0.84
     );
-    addWallWithDoors(-0.6, 1.7, 0.6, 1.7, [{ pos: 0.0, width: 1.06 }], 0.92, 0.86);
 
-    // South Row Interior Partitions (Z ∈ [+1.7, +6.3])
-    addWallWithDoors(-4.5, 1.7, -4.5, 6.3, [], 0.92);
-    addWallWithDoors(-0.6, 1.7, -0.6, 6.3, [], 0.92);
-    addWallWithDoors(0.6, 1.7, 0.6, 6.3, [], 0.92);
-    addWallWithDoors(4.5, 1.7, 4.5, 6.3, [], 0.92);
+    // South Row Interior Partitions (Z ∈ [+1.1, +6.3]) with direct Ombor <-> Lab pass-through doorways!
+    addWallWithDoors(-4.4, 1.1, -4.4, 6.3, [{ pos: 4.62, width: 1.02 }], 0.9, 0.84);
+    addWallWithDoors(4.4, 1.1, 4.4, 6.3, [{ pos: 4.62, width: 1.02 }], 0.9, 0.84);
 
     // --- 5. Mount FULL High-Detail 3D Room Assemblies Inside Every Room! ---
-    const kesish1Assembly = buildKesishInterior(disposableTextures, 0.49);
-    kesish1Assembly.group.position.set(-0.08, 0, 0.04);
+    const kesish1Assembly = buildKesishInterior(disposableTextures, 0.5);
+    kesish1Assembly.group.position.set(0.0, 0, 0.04);
     roomMachineGroups.kesish_1.add(kesish1Assembly.group);
 
-    const kesish2Assembly = buildKesishInterior(disposableTextures, 0.355);
-    kesish2Assembly.group.position.set(-0.05, 0, 0.15);
-    roomMachineGroups.kesish_2.add(kesish2Assembly.group);
-
-    const ombor1Assembly = buildOmborInterior(disposableTextures, 0.49);
+    const ombor1Assembly = buildOmborInterior(disposableTextures, 0.5);
     ombor1Assembly.group.position.set(0.0, 0, 0.04);
     roomMachineGroups.ombor_1.add(ombor1Assembly.group);
 
-    const maydalash1Assembly = buildMaydalashInterior(disposableTextures, 0.49);
-    maydalash1Assembly.group.position.set(-0.08, 0, 0.04);
+    const maydalash1Assembly = buildMaydalashInterior(disposableTextures, 0.5);
+    maydalash1Assembly.group.position.set(0.0, 0, 0.04);
     roomMachineGroups.maydalash_1.add(maydalash1Assembly.group);
 
-    const maydalash2Assembly = buildMaydalashInterior(disposableTextures, 0.35);
-    maydalash2Assembly.group.position.set(-0.05, 0, 0.15);
-    roomMachineGroups.maydalash_2.add(maydalash2Assembly.group);
-
-    const lab1Assembly = buildLabInterior(disposableTextures, 0.47);
-    lab1Assembly.group.position.set(0.06, 0, 0.15);
+    const lab1Assembly = buildLabInterior(disposableTextures, 0.48);
+    lab1Assembly.group.position.set(0.04, 0, 0.1);
     roomMachineGroups.lab_1.add(lab1Assembly.group);
 
-    const lab2Assembly = buildLabInterior(disposableTextures, 0.47);
-    lab2Assembly.group.position.set(0.06, 0, 0.15);
+    const lab2Assembly = buildLabInterior(disposableTextures, 0.48);
+    lab2Assembly.group.position.set(0.04, 0, 0.1);
     roomMachineGroups.lab_2.add(lab2Assembly.group);
 
-    // Detailed Ombor kengaytma (Right Corridor-End Bay: Twin Filled Cobalt/Oak Archive Racks + Zone)
-    {
-      const g = roomMachineGroups.ombor_ext;
-      const extZone = createDashedZoneGroup(1.85, 2.55);
-      g.add(extZone);
-
-      const rackBlueMat = new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.48, metalness: 0.18 });
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x6e7378, roughness: 0.9 });
-      const cutFaceMat = new THREE.MeshStandardMaterial({ color: 0xd0c9b9, roughness: 0.62 });
-      const stainlessMat = new THREE.MeshStandardMaterial({ color: 0xd0dae3, roughness: 0.3, metalness: 0.55 });
-
-      const buildExtRack = (rz: number, isArchive: boolean) => {
-        const rg = new THREE.Group();
-        rg.scale.setScalar(0.46);
-        rg.position.set(0.35, 0, rz);
-        const rw = 2.2;
-        const rd = 0.95;
-        const rh = 2.35;
-        for (const rx of [-rw / 2, rw / 2]) {
-          for (const z of [-rd / 2, rd / 2]) {
-            const up = new THREE.Mesh(new THREE.BoxGeometry(0.11, rh, 0.11), rackBlueMat);
-            up.position.set(rx, rh / 2, z);
-            up.castShadow = true;
-            rg.add(up);
-          }
-        }
-        [0.32, 0.98, 1.64, 2.25].forEach((sy, idx) => {
-          const sh = new THREE.Mesh(
-            new THREE.BoxGeometry(rw + 0.05, 0.08, rd),
-            idx === 3 ? rackBlueMat : oakMat
-          );
-          sh.position.y = sy;
-          sh.castShadow = true;
-          rg.add(sh);
-          if (idx < 3) {
-            for (let c = 0; c < 4; c++) {
-              const item = isArchive
-                ? createHalfCoreMesh(rockMat, cutFaceMat, 0.42, 0.1)
-                : createCrushedGravelTrayMesh(stainlessMat, rockMat, rackBlueMat);
-              item.position.set(-0.72 + c * 0.48, sy + 0.09, 0);
-              if (isArchive) item.rotation.y = Math.PI / 2;
-              rg.add(item);
-            }
-          }
-        });
-        return rg;
-      };
-      g.add(buildExtRack(-0.78, true));
-      g.add(buildExtRack(0.78, false));
-    }
-
-    // Detailed Ta’mir ustaxonasi (Left Corridor-End Bay: Red Tool Chests, Diagnostic Bench, Spare Saw Blade & Parts Rack)
+    // Detailed Ta’mir ustaxonasi (North-Center Bay: Red Tool Chests, Diagnostic Bench, Spare Saw Blade & Parts)
     {
       const g = roomMachineGroups.tamir_ustaxonasi;
-      const mechZone = createDashedZoneGroup(1.85, 2.55);
+      const mechZone = createDashedZoneGroup(2.25, 3.65);
       g.add(mechZone);
 
       const redChestMat = new THREE.MeshStandardMaterial({ color: '#c53030', roughness: 0.48 });
@@ -1161,34 +1031,34 @@ export function ComplexScene({
       const silverMat = new THREE.MeshStandardMaterial({ color: '#dce3ea', roughness: 0.28, metalness: 0.65 });
       const yellowMat = new THREE.MeshStandardMaterial({ color: '#f7b724', roughness: 0.4 });
 
-      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.68, 0.95), redChestMat);
-      chest.position.set(-0.62, 0.34, -0.72);
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 1.12), redChestMat);
+      chest.position.set(-0.78, 0.36, -0.95);
       chest.castShadow = true;
       g.add(chest);
-      for (const dy of [0.16, 0.34, 0.52]) {
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.72), silverMat);
-        handle.position.set(-0.38, dy, -0.72);
+      for (const dy of [0.16, 0.36, 0.56]) {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.86), silverMat);
+        handle.position.set(-0.49, dy, -0.95);
         g.add(handle);
       }
 
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 1.18), steelMat);
-      bench.position.set(-0.56, 0.24, 0.62);
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.5, 1.45), steelMat);
+      bench.position.set(0.68, 0.25, -0.35);
       bench.castShadow = true;
       g.add(bench);
-      const benchTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 1.24), oakMat);
-      benchTop.position.set(-0.56, 0.51, 0.62);
+      const benchTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.06, 1.52), oakMat);
+      benchTop.position.set(0.68, 0.53, -0.35);
       g.add(benchTop);
 
       // Spare diamond saw blade & yellow motor housing on diagnostic bench
-      const spareBlade = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 14), silverMat);
-      spareBlade.position.set(-0.54, 0.56, 0.42);
+      const spareBlade = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 14), silverMat);
+      spareBlade.position.set(0.68, 0.58, -0.68);
       g.add(spareBlade);
-      const spareMotor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.24), yellowMat);
-      spareMotor.position.set(-0.54, 0.64, 0.88);
+      const spareMotor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.28), yellowMat);
+      spareMotor.position.set(0.68, 0.66, -0.02);
       g.add(spareMotor);
     }
 
-    // --- 6. Central Corridor Workers Carrying Core Crates & Pouches Between Doorways ---
+    // --- 6. Central Corridor Workers Carrying Core Crates & Pouches Between Ombor Hub and Production Rooms ---
     const overallMat = new THREE.MeshStandardMaterial({ color: '#2f75c4', roughness: 0.65 });
     const shirtMat = new THREE.MeshStandardMaterial({ color: '#eee9df', roughness: 0.78 });
     const hardhatMat = new THREE.MeshStandardMaterial({ color: '#ffd026', roughness: 0.4 });
@@ -1286,87 +1156,61 @@ export function ComplexScene({
       });
     };
 
-    // Qabulxona Front Loading Dock -> Central Corridor -> Kesish #1 Doorway
+    // Ombor Hub North Door <-> Central Corridor <-> Kesish Doorway
     registerCorridorWorker(
       'crate',
       [
-        [0.0, 6.0],
-        [0.0, 0.3],
-        [-4.4, 0.3],
-        [-4.4, -1.3],
-        [-4.4, 0.3],
-        [0.0, 0.3],
+        [-0.45, 1.15],
+        [-0.45, -0.25],
+        [-4.15, -0.25],
+        [-4.15, -1.5],
+        [-4.15, -0.25],
+        [-0.45, -0.25],
       ],
       1.35,
       0
     );
 
-    // Kesish #1 Doorway -> Omborxona Doorway -> Maydalash #1 Doorway
+    // Ombor Hub North Door <-> Central Corridor <-> Maydalash Doorway
     registerCorridorWorker(
       'crate',
       [
-        [-4.4, -0.35],
-        [0.0, -0.35],
-        [0.0, -1.3],
-        [0.0, -0.35],
-        [4.4, -0.35],
-        [4.4, -1.3],
-        [4.4, -0.35],
-        [0.0, -0.35],
+        [0.45, 1.15],
+        [0.45, -0.55],
+        [4.95, -0.55],
+        [4.95, -1.5],
+        [4.95, -0.55],
+        [0.45, -0.55],
       ],
-      1.3,
+      1.32,
       2
     );
 
-    // Omborxona Doorway -> Central Corridor -> Laboratoriya #1 Doorway
+    // Ombor Hub <-> Central Corridor <-> Laboratoriya #1 Doorway
     registerCorridorWorker(
       'pouch',
       [
-        [0.0, -1.2],
-        [0.0, 0.65],
-        [-2.55, 0.65],
-        [-2.55, 1.85],
-        [-2.55, 0.65],
-        [0.0, 0.65],
+        [-0.55, 1.15],
+        [-0.55, 0.25],
+        [-6.4, 0.25],
+        [-6.4, 1.25],
+        [-6.4, 0.25],
+        [-0.55, 0.25],
       ],
       1.26,
       1
     );
 
-    // Extra corridor runners unlocked with #2 expansion bays
-    registerCorridorWorker(
-      'crate',
-      [
-        [-5.25, 1.85],
-        [-5.25, 0.5],
-        [0.0, 0.5],
-        [-5.25, 0.5],
-      ],
-      1.3,
-      0,
-      'kesish_2'
-    );
+    // Extra corridor runner when Lab #2 is unlocked
     registerCorridorWorker(
       'pouch',
       [
-        [2.55, 1.85],
-        [2.55, 0.5],
-        [-2.55, 0.5],
-        [2.55, 0.5],
-      ],
-      1.3,
-      0,
-      'maydalash_2'
-    );
-    registerCorridorWorker(
-      'pouch',
-      [
-        [0.0, -1.1],
-        [0.0, 0.55],
-        [5.25, 0.55],
-        [5.25, 1.85],
-        [5.25, 0.55],
-        [0.0, 0.55],
+        [0.55, 1.15],
+        [0.55, 0.25],
+        [6.4, 0.25],
+        [6.4, 1.25],
+        [6.4, 0.25],
+        [0.55, 0.25],
       ],
       1.28,
       0,
@@ -1600,39 +1444,35 @@ export function ComplexScene({
       }
 
       // 3. Tick All High-Detail 3D Room Builders!
-      const kesishParams = {
+      kesish1Assembly.update(dt, now, {
         sawLevel: currState.upgrades.saw,
+        sawSlots: currState.sawSlots,
         ovenLevel: currState.upgrades.oven,
         workerCount: currState.upgrades.workers,
         halfCoresStored: currState.halfCoresStored,
         boostActive,
-      };
-      kesish1Assembly.update(dt, now, kesishParams);
-      if (roomMachineGroups.kesish_2.visible) {
-        kesish2Assembly.update(dt, now, kesishParams);
-      }
+      });
 
       ombor1Assembly.update(dt, now, {
         archiveCount: currState.halfCoresStored,
         duplicateCount: currState.duplicateCount,
         shelfLevel: currState.shelfLevel,
+        rackSlots: currState.rackSlots,
         workerCount: currState.upgrades.omborWorkers,
         arbitrationPending: currState.arbitrationPending,
         boostActive,
       });
 
-      const maydalashParams = {
+      maydalash1Assembly.update(dt, now, {
         crusherLevel: currState.upgrades.crusher,
+        crusherSlots: currState.crusherSlots,
         pulverizerLevel: currState.upgrades.pulverizer,
+        pulverizerSlots: currState.pulverizerSlots,
         workerCount: currState.upgrades.maydalashWorkers,
         driedQueue: currState.driedQueue,
         duplicateCount: currState.duplicateCount,
         boostActive,
-      };
-      maydalash1Assembly.update(dt, now, maydalashParams);
-      if (roomMachineGroups.maydalash_2.visible) {
-        maydalash2Assembly.update(dt, now, maydalashParams);
-      }
+      });
 
       const labParams = {
         qaqcLevel: currState.qaqcLevel,
@@ -1723,8 +1563,8 @@ export function ComplexScene({
         propsRef.current.onKonProduced(pt.x, pt.y);
       }
 
-      // 6. Indoor Pipeline Production Timers
-      const kesishMult = currState.unlockedBays.includes('kesish_2') ? 1.8 : 1.0;
+      // 6. Indoor Pipeline Production Timers (Slot-Scaled!)
+      const kesishMult = 1.0 + Math.max(0, currState.sawSlots - 1) * 0.42;
       const kesishSpeed =
         (0.26 + (currState.upgrades.saw - 1) * 0.05 + (currState.upgrades.oven - 1) * 0.05) *
         kesishMult *
@@ -1732,15 +1572,15 @@ export function ComplexScene({
       kesishTimer -= dt * kesishSpeed;
       if (kesishTimer <= 0) {
         kesishTimer = 1.85;
-        const pick =
-          currState.unlockedBays.includes('kesish_2') && Math.random() < 0.45
-            ? INDOOR_ROOMS[3]
-            : INDOOR_ROOMS[0];
+        const pick = INDOOR_ROOMS.find((r) => r.id === 'kesish_1') ?? INDOOR_ROOMS[0];
         const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onKesishProduced(pt.x, pt.y);
       }
 
-      const mayMult = currState.unlockedBays.includes('maydalash_2') ? 1.8 : 1.0;
+      const mayMult =
+        1.0 +
+        Math.max(0, currState.crusherSlots - 1) * 0.32 +
+        Math.max(0, currState.pulverizerSlots - 1) * 0.32;
       const maySpeed =
         (0.24 + (currState.upgrades.crusher - 1) * 0.05 + (currState.upgrades.pulverizer - 1) * 0.06) *
         mayMult *
@@ -1748,10 +1588,7 @@ export function ComplexScene({
       maydalashTimer -= dt * maySpeed;
       if (maydalashTimer <= 0) {
         maydalashTimer = 1.95;
-        const pick =
-          currState.unlockedBays.includes('maydalash_2') && Math.random() < 0.45
-            ? INDOOR_ROOMS[5]
-            : INDOOR_ROOMS[2];
+        const pick = INDOOR_ROOMS.find((r) => r.id === 'maydalash_1') ?? INDOOR_ROOMS[2];
         const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onMaydalashProduced(pt.x, pt.y);
       }
@@ -1764,10 +1601,9 @@ export function ComplexScene({
       labTimer -= dt * labSpeed;
       if (labTimer <= 0) {
         labTimer = 2.15;
-        const pick =
-          currState.unlockedBays.includes('lab_2') && Math.random() < 0.45
-            ? INDOOR_ROOMS[6]
-            : INDOOR_ROOMS[4];
+        const targetLabId =
+          currState.unlockedBays.includes('lab_2') && Math.random() < 0.45 ? 'lab_2' : 'lab_1';
+        const pick = INDOOR_ROOMS.find((r) => r.id === targetLabId) ?? INDOOR_ROOMS[3];
         const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onLabProduced(pt.x, pt.y);
       }

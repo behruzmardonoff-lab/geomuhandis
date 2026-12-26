@@ -24,15 +24,23 @@ export const ARBITRATION_COOLDOWN_SECONDS = 20;
 export const MAX_VISIBLE_RIGS = 4;
 export const MAX_VISIBLE_TRUCKS = 6;
 export const MAX_VISIBLE_WORKERS = 6;
+export const MAX_SAW_SLOTS = 4;
+export const MAX_CRUSHER_SLOTS = 3;
+export const MAX_PULVERIZER_SLOTS = 3;
+export const MAX_RACK_SLOTS = 6;
 
 export const UPGRADE_BASE_COST = {
   saw: 300,
+  sawSlot: 520,
   oven: 360,
   workers: 250,
   crusher: 420,
+  crusherSlot: 680,
   pulverizer: 520,
+  pulverizerSlot: 780,
   maydalashWorkers: 320,
   shelf: 380,
+  rackSlot: 460,
   omborWorkers: 300,
   qaqc: 480,
   analyzer: 580,
@@ -138,7 +146,7 @@ export function createInitialExplorationState(): ExplorationState {
 
 export function createInitialState(): GameState {
   return {
-    version: 6,
+    version: 7,
     companyName: 'GeoMuhandis',
     storyNote:
       'Bankrot bo‘lgan geologik partiya qo‘lingizda. $2,500 boshlang‘ich sarmoya bilan 9 bosqichli majmuani tiklang.',
@@ -161,6 +169,10 @@ export function createInitialState(): GameState {
     markingLevel: 1,
     truckCount: 1,
     mechanicCount: 0,
+    sawSlots: 1,
+    crusherSlots: 1,
+    pulverizerSlots: 1,
+    rackSlots: 2,
     pendingLogistics: 4,
     activeMine: 'oltin',
     unlockedMines: ['oltin'],
@@ -210,6 +222,10 @@ export function getSawUpgradeCost(level: number): number {
   return Math.round(UPGRADE_BASE_COST.saw * Math.pow(1.55, level - 1));
 }
 
+export function getSawSlotCost(sawSlots: number): number {
+  return Math.round(UPGRADE_BASE_COST.sawSlot * Math.pow(1.75, Math.max(0, sawSlots - 1)));
+}
+
 export function getOvenUpgradeCost(level: number): number {
   return Math.round(UPGRADE_BASE_COST.oven * Math.pow(1.58, level - 1));
 }
@@ -223,8 +239,18 @@ export function getCrusherUpgradeCost(level: number): number {
   return Math.round(UPGRADE_BASE_COST.crusher * Math.pow(1.56, level - 1));
 }
 
+export function getCrusherSlotCost(crusherSlots: number): number {
+  return Math.round(UPGRADE_BASE_COST.crusherSlot * Math.pow(1.75, Math.max(0, crusherSlots - 1)));
+}
+
 export function getPulverizerUpgradeCost(level: number): number {
   return Math.round(UPGRADE_BASE_COST.pulverizer * Math.pow(1.6, level - 1));
+}
+
+export function getPulverizerSlotCost(pulverizerSlots: number): number {
+  return Math.round(
+    UPGRADE_BASE_COST.pulverizerSlot * Math.pow(1.75, Math.max(0, pulverizerSlots - 1))
+  );
 }
 
 export function getMaydalashWorkerUpgradeCost(count: number): number {
@@ -236,8 +262,12 @@ export function getShelfUpgradeCost(level: number): number {
   return Math.round(UPGRADE_BASE_COST.shelf * Math.pow(1.56, level - 1));
 }
 
-export function getShelfCapacity(level: number): number {
-  return 24 + (level - 1) * 16;
+export function getRackSlotCost(rackSlots: number): number {
+  return Math.round(UPGRADE_BASE_COST.rackSlot * Math.pow(1.65, Math.max(0, rackSlots - 2)));
+}
+
+export function getShelfCapacity(level: number, rackSlots = 2): number {
+  return 24 + (level - 1) * 16 + Math.max(0, rackSlots - 2) * 18;
 }
 
 export function getOmborWorkerUpgradeCost(count: number): number {
@@ -452,10 +482,38 @@ export function loadGameState(): GameState {
           }
         : expFallback;
 
+    const migratedSawSlots =
+      typeof parsed.sawSlots === 'number' && Number.isFinite(parsed.sawSlots)
+        ? Math.max(1, Math.min(MAX_SAW_SLOTS, Math.floor(parsed.sawSlots)))
+        : unlockedBays.includes('kesish_2')
+          ? 2
+          : fallback.sawSlots;
+
+    const migratedCrusherSlots =
+      typeof parsed.crusherSlots === 'number' && Number.isFinite(parsed.crusherSlots)
+        ? Math.max(1, Math.min(MAX_CRUSHER_SLOTS, Math.floor(parsed.crusherSlots)))
+        : unlockedBays.includes('maydalash_2')
+          ? 2
+          : fallback.crusherSlots;
+
+    const migratedPulverizerSlots =
+      typeof parsed.pulverizerSlots === 'number' && Number.isFinite(parsed.pulverizerSlots)
+        ? Math.max(1, Math.min(MAX_PULVERIZER_SLOTS, Math.floor(parsed.pulverizerSlots)))
+        : unlockedBays.includes('maydalash_2')
+          ? 2
+          : fallback.pulverizerSlots;
+
+    const migratedRackSlots =
+      typeof parsed.rackSlots === 'number' && Number.isFinite(parsed.rackSlots)
+        ? Math.max(2, Math.min(MAX_RACK_SLOTS, Math.floor(parsed.rackSlots)))
+        : unlockedBays.includes('ombor_ext')
+          ? 4
+          : fallback.rackSlots;
+
     return {
       ...fallback,
       ...parsed,
-      version: 6,
+      version: 7,
       activeStage: validStage,
       cash: typeof parsed.cash === 'number' && Number.isFinite(parsed.cash) ? parsed.cash : fallback.cash,
       totalEarned:
@@ -526,6 +584,10 @@ export function loadGameState(): GameState {
         typeof parsed.mechanicCount === 'number' && Number.isFinite(parsed.mechanicCount)
           ? Math.max(0, Math.min(5, Math.floor(parsed.mechanicCount)))
           : fallback.mechanicCount,
+      sawSlots: migratedSawSlots,
+      crusherSlots: migratedCrusherSlots,
+      pulverizerSlots: migratedPulverizerSlots,
+      rackSlots: migratedRackSlots,
       pendingLogistics:
         typeof parsed.pendingLogistics === 'number' && Number.isFinite(parsed.pendingLogistics)
           ? Math.max(0, Math.floor(parsed.pendingLogistics))

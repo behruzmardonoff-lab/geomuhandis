@@ -67,7 +67,11 @@ export function getTotalMachineUnits(state: GameState): number {
     state.shelfLevel +
     state.qaqcLevel +
     state.analyzerLevel +
-    state.markingLevel
+    state.markingLevel +
+    Math.max(0, state.sawSlots - 1) +
+    Math.max(0, state.crusherSlots - 1) +
+    Math.max(0, state.pulverizerSlots - 1) +
+    Math.max(0, state.rackSlots - 2)
   );
 }
 

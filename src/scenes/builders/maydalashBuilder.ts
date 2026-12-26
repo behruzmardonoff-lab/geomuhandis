@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import {
+  applyUpgradeVisualTier,
   createBeltTexture,
   createCrushedGravelTrayMesh,
   createDashedZoneGroup,
+  createEmptySlotPad,
   createHazardStripeTexture,
   createPallet,
   createSealedPouchMesh,
@@ -11,7 +13,9 @@ import {
 
 export interface MaydalashUpdateParams {
   crusherLevel: number;
+  crusherSlots: number;
   pulverizerLevel: number;
+  pulverizerSlots: number;
   workerCount: number;
   driedQueue: number;
   duplicateCount: number;
@@ -307,99 +311,82 @@ export function buildMaydalashInterior(
 
   // --- Overhead Dust-Extraction Ducting + Teal Cyclone Collector ---
   const dustDuct = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.11, 9.2, 10),
+    new THREE.CylinderGeometry(0.11, 0.11, 10.6, 10),
     stainlessDarkMat
   );
   dustDuct.rotation.z = Math.PI / 2;
-  dustDuct.position.set(0.0, 2.75, -3.95);
+  dustDuct.position.set(0.0, 2.8, -3.85);
   root.add(dustDuct);
 
-  const cycloneBody = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.05, 12), tealDarkMat);
-  cycloneBody.position.set(-4.35, 1.78, -3.72);
+  const cycloneBody = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.0, 12), tealDarkMat);
+  cycloneBody.position.set(-5.35, 1.78, -3.55);
   cycloneBody.castShadow = true;
   root.add(cycloneBody);
-  const cycloneCone = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.78, 12), tealMat);
+  const cycloneCone = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.74, 12), tealMat);
   cycloneCone.rotation.x = Math.PI;
-  cycloneCone.position.set(-4.35, 0.88, -3.72);
+  cycloneCone.position.set(-5.35, 0.9, -3.55);
   cycloneCone.castShadow = true;
   root.add(cycloneCone);
   const cyclonePipe = new THREE.Mesh(
     new THREE.CylinderGeometry(0.1, 0.1, 0.75, 10),
     stainlessDarkMat
   );
-  cyclonePipe.position.set(-4.35, 2.55, -3.82);
+  cyclonePipe.position.set(-5.35, 2.55, -3.7);
   root.add(cyclonePipe);
 
-  // Connecting duct riser from Ring Pulverizer to overhead dust duct
-  const pulvDuctRiser = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.095, 0.095, 1.65, 10),
-    stainlessDarkMat
-  );
-  pulvDuctRiser.rotation.x = -0.78;
-  pulvDuctRiser.position.set(2.75, 2.45, -2.15);
-  root.add(pulvDuctRiser);
-
-  // --- Safety-Yellow Dashed Floor Zones ---
-  const inputZone = createDashedZoneGroup(2.4, 2.95);
-  inputZone.position.set(-4.05, 0, 1.25);
+  // --- Safety-Yellow & Teal Dashed Floor Zones ---
+  const inputZone = createDashedZoneGroup(1.85, 2.75);
+  inputZone.position.set(-5.45, 0, 0.95);
   root.add(inputZone);
 
-  const crusherZone = createDashedZoneGroup(2.05, 2.0);
-  crusherZone.position.set(-1.6, 0, -0.35);
-  root.add(crusherZone);
-
   const splitterZone = createDashedZoneGroup(1.8, 1.8);
-  splitterZone.position.set(0.75, 0, -0.35);
+  splitterZone.position.set(0.0, 0, -0.1);
   root.add(splitterZone);
 
-  const pulverizerZone = createDashedZoneGroup(2.3, 2.2);
-  pulverizerZone.position.set(3.0, 0, -0.35);
-  root.add(pulverizerZone);
-
-  const dockZone = createDashedZoneGroup(2.75, 1.75);
-  dockZone.position.set(0.2, 0, 3.1);
+  const dockZone = createDashedZoneGroup(2.55, 1.55);
+  dockZone.position.set(0.0, 0, 3.1);
   root.add(dockZone);
 
-  const dockStrip = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.025, 0.22), hazardMat);
-  dockStrip.position.set(0.2, 0.015, 3.88);
+  const dockStrip = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.025, 0.2), hazardMat);
+  dockStrip.position.set(0.0, 0.015, 3.8);
   root.add(dockStrip);
 
   const bollardGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.62, 10);
-  for (const bx of [-1.05, 1.45]) {
+  for (const bx of [-1.18, 1.18]) {
     const b = new THREE.Mesh(bollardGeo, yellowMat);
-    b.position.set(bx, 0.31, 3.72);
+    b.position.set(bx, 0.31, 3.68);
     b.castShadow = true;
     root.add(b);
     const bCap = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.12, 10), gunmetalMat);
-    bCap.position.set(bx, 0.52, 3.72);
+    bCap.position.set(bx, 0.52, 3.68);
     root.add(bCap);
   }
 
-  const dockBin = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.56), rackBlueMat);
-  dockBin.position.set(-0.6, 0.21, 3.35);
+  const dockBin = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.4, 0.52), rackBlueMat);
+  dockBin.position.set(-0.72, 0.2, 3.3);
   dockBin.castShadow = true;
   root.add(dockBin);
-  const dockBinLid = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.6), tealMat);
-  dockBinLid.position.set(-0.6, 0.44, 3.35);
+  const dockBinLid = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.56), tealMat);
+  dockBinLid.position.set(-0.72, 0.42, 3.3);
   root.add(dockBinLid);
 
-  // --- 1. Input Pallets Stacked with Dried Core Trays ---
+  // --- 1. Input Pallets Stacked with Dried Core Trays (Far Left) ---
   const palletA = createPallet(oakMat, darkOakMat);
-  palletA.position.set(-4.05, 0, 0.58);
+  palletA.position.set(-5.45, 0, 0.32);
   root.add(palletA);
 
   const palletB = createPallet(oakMat, darkOakMat);
-  palletB.position.set(-4.05, 0, 1.92);
+  palletB.position.set(-5.45, 0, 1.58);
   root.add(palletB);
 
   const queueCrateSlots: THREE.Group[] = [];
   for (let layer = 0; layer < 2; layer++) {
-    for (const cz of [0.58, 1.92]) {
-      for (const ox of [-0.3, 0.3]) {
-        for (const oz of [-0.22, 0.22]) {
+    for (const cz of [0.32, 1.58]) {
+      for (const ox of [-0.26, 0.26]) {
+        for (const oz of [-0.2, 0.2]) {
           const crate = createDriedCoreSampleMesh(driedCrateMat, rockMat);
-          crate.position.set(-4.05 + ox, 0.18 + layer * 0.21, cz + oz);
-          crate.scale.setScalar(1.04);
+          crate.position.set(-5.45 + ox, 0.18 + layer * 0.2, cz + oz);
+          crate.scale.setScalar(0.96);
           crate.visible = false;
           root.add(crate);
           queueCrateSlots.push(crate);
@@ -408,9 +395,12 @@ export function buildMaydalashInterior(
     }
   }
 
-  // --- 2. Emerald-Green Conveyors ---
+  // --- 2. Emerald-Green Conveyors: Left Crushers -> Center Bo‘lgich -> Right Pulverizers ---
   const beltY = 0.78;
-  const convZ = -0.35;
+  const convZ = -0.1;
+  const leftCrusherX = -3.55;
+  const rightPulvX = 3.55;
+  const slotZs = [convZ, -2.1, 1.9] as const;
 
   const addConveyorSegment = (
     xStart: number,
@@ -442,111 +432,131 @@ export function buildMaydalashInterior(
     }
   };
 
-  addConveyorSegment(-2.85, 2.2, convZ, 0.74, conveyorGreenMat);
-  addConveyorSegment(3.75, 4.55, convZ, 0.72, conveyorGreenMat);
+  // Main Left -> Center -> Right trunk conveyors
+  addConveyorSegment(-4.65, -0.58, convZ, 0.72, conveyorGreenMat);
+  addConveyorSegment(0.58, 2.65, convZ, 0.72, conveyorGreenMat);
+  addConveyorSegment(4.45, 5.45, convZ, 0.68, conveyorGreenMat);
 
-  // Side conveyor from Riffle Splitter back to Dublikat Rack
-  const sideLen = 2.45;
-  const sideX = 0.75;
-  const sideZCenter = -1.92;
-  const sideFrame = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, sideLen), steelMat);
-  sideFrame.position.set(sideX, beltY - 0.08, sideZCenter);
+  // Left crusher collector cross-belt & Right pulverizer distributor cross-belt
+  for (const bx of [-2.35, 2.35]) {
+    const cFrame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 4.35), steelMat);
+    cFrame.position.set(bx, beltY - 0.08, convZ);
+    cFrame.castShadow = true;
+    root.add(cFrame);
+    const cBelt = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 4.25), conveyorSideGreenMat);
+    cBelt.position.set(bx, beltY, convZ);
+    root.add(cBelt);
+  }
+
+  // Side conveyor from Center Riffle Splitter back to North Dublikat Rack
+  const sideLen = 2.15;
+  const sideZCenter = -1.65;
+  const sideFrame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, sideLen), steelMat);
+  sideFrame.position.set(0.0, beltY - 0.08, sideZCenter);
   sideFrame.castShadow = true;
   root.add(sideFrame);
 
-  const sideBeltMesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, sideLen), conveyorSideGreenMat);
-  sideBeltMesh.position.set(sideX, beltY, sideZCenter);
+  const sideBeltMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, sideLen), conveyorSideGreenMat);
+  sideBeltMesh.position.set(0.0, beltY, sideZCenter);
   root.add(sideBeltMesh);
 
-  for (const lz of [-1.15, -2.95]) {
-    for (const lx of [sideX - 0.27, sideX + 0.27]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, beltY - 0.1, 0.09), gunmetalMat);
-      leg.position.set(lx, (beltY - 0.1) / 2, lz);
-      root.add(leg);
-    }
-  }
-
   const exitPallet = createPallet(oakMat, darkOakMat);
-  exitPallet.position.set(4.45, 0, 1.0);
+  exitPallet.position.set(5.4, 0, 1.15);
   root.add(exitPallet);
 
-  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.9), stainlessDarkMat);
-  chute.position.set(4.45, 0.58, 0.32);
+  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.9), stainlessDarkMat);
+  chute.position.set(5.38, 0.56, 0.52);
   chute.rotation.x = 0.42;
   chute.castShadow = true;
   root.add(chute);
 
-  // --- 3. Stage 5: Dark-Steel & Yellow 2–3 mm Jaw Crusher + Spinning Flywheel ---
-  const crusherGroup = new THREE.Group();
-  crusherGroup.position.set(-1.6, 0, convZ);
+  // --- 3. LEFT SIDE: 3 Expandable `crusherSlots` (2–3 mm Jaw Crushers) ---
+  const buildJawCrusherUnit = (cx: number, cz: number) => {
+    const crusherGroup = new THREE.Group();
+    crusherGroup.position.set(cx, 0, cz);
 
-  const crusherLegGeo = new THREE.BoxGeometry(1.38, 0.85, 0.26);
-  for (const cz of [-0.58, 0.58]) {
-    const sideBase = new THREE.Mesh(crusherLegGeo, gunmetalMat);
-    sideBase.position.set(0, 0.425, cz);
-    sideBase.castShadow = true;
-    crusherGroup.add(sideBase);
-  }
+    const crusherLegGeo = new THREE.BoxGeometry(1.28, 0.82, 0.24);
+    for (const lz of [-0.52, 0.52]) {
+      const sideBase = new THREE.Mesh(crusherLegGeo, gunmetalMat);
+      sideBase.position.set(0, 0.41, lz);
+      sideBase.castShadow = true;
+      crusherGroup.add(sideBase);
+    }
 
-  const chamber = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.88, 1.24), gunmetalMat);
-  chamber.position.set(0, 1.24, 0);
-  chamber.castShadow = true;
-  crusherGroup.add(chamber);
+    const chamber = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.84, 1.14), gunmetalMat);
+    chamber.position.set(0, 1.2, 0);
+    chamber.castShadow = true;
+    crusherGroup.add(chamber);
 
-  const crusherBand = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.16, 0.05), hazardMat);
-  crusherBand.position.set(0, 0.92, 0.63);
-  crusherGroup.add(crusherBand);
+    const crusherBand = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.15, 0.05), hazardMat);
+    crusherBand.position.set(0, 0.9, 0.58);
+    crusherGroup.add(crusherBand);
 
-  const hopperWalls = [
-    { pos: [0, 1.9, -0.44], size: [1.34, 0.5, 0.1], rotX: -0.22 },
-    { pos: [0, 1.9, 0.44], size: [1.34, 0.5, 0.1], rotX: 0.22 },
-    { pos: [-0.62, 1.9, 0], size: [0.1, 0.5, 0.98], rotZ: 0.22 },
-    { pos: [0.62, 1.9, 0], size: [0.1, 0.5, 0.98], rotZ: -0.22 },
-  ] as const;
-  for (const hw of hopperWalls) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(hw.size[0], hw.size[1], hw.size[2]), yellowMat);
-    m.position.set(hw.pos[0], hw.pos[1], hw.pos[2]);
-    if ('rotX' in hw) m.rotation.x = hw.rotX;
-    if ('rotZ' in hw) m.rotation.z = hw.rotZ;
-    m.castShadow = true;
-    crusherGroup.add(m);
-  }
+    const hopperWalls = [
+      { pos: [0, 1.84, -0.4], size: [1.24, 0.48, 0.1], rotX: -0.22 },
+      { pos: [0, 1.84, 0.4], size: [1.24, 0.48, 0.1], rotX: 0.22 },
+      { pos: [-0.56, 1.84, 0], size: [0.1, 0.48, 0.9], rotZ: 0.22 },
+      { pos: [0.56, 1.84, 0], size: [0.1, 0.48, 0.9], rotZ: -0.22 },
+    ] as const;
+    for (const hw of hopperWalls) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(hw.size[0], hw.size[1], hw.size[2]), yellowMat);
+      m.position.set(hw.pos[0], hw.pos[1], hw.pos[2]);
+      if ('rotX' in hw) m.rotation.x = hw.rotX;
+      if ('rotZ' in hw) m.rotation.z = hw.rotZ;
+      m.castShadow = true;
+      crusherGroup.add(m);
+    }
 
-  const fixedJaw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.72), steelMat);
-  fixedJaw.position.set(-0.34, 1.72, 0);
-  fixedJaw.rotation.z = -0.18;
-  crusherGroup.add(fixedJaw);
+    const fixedJaw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.66), steelMat);
+    fixedJaw.position.set(-0.32, 1.66, 0);
+    fixedJaw.rotation.z = -0.18;
+    crusherGroup.add(fixedJaw);
 
-  const shakingJaw = new THREE.Group();
-  shakingJaw.position.set(0.28, 1.72, 0);
-  const jawSlab = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.56, 0.72), stainlessMat);
-  jawSlab.castShadow = true;
-  shakingJaw.add(jawSlab);
-  for (let r = -2; r <= 2; r++) {
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 0.06), gunmetalMat);
-    tooth.position.set(-0.09, 0, r * 0.13);
-    shakingJaw.add(tooth);
-  }
-  crusherGroup.add(shakingJaw);
+    const shakingJaw = new THREE.Group();
+    shakingJaw.position.set(0.26, 1.66, 0);
+    const jawSlab = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.52, 0.66), stainlessMat);
+    jawSlab.castShadow = true;
+    shakingJaw.add(jawSlab);
+    for (let r = -2; r <= 2; r++) {
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.06), gunmetalMat);
+      tooth.position.set(-0.08, 0, r * 0.12);
+      shakingJaw.add(tooth);
+    }
+    crusherGroup.add(shakingJaw);
 
-  const flywheel = new THREE.Group();
-  flywheel.position.set(0.12, 1.28, 0.72);
-  const wheelRim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.12, 16), steelMat);
-  wheelRim.rotation.x = Math.PI / 2;
-  wheelRim.castShadow = true;
-  flywheel.add(wheelRim);
-  flywheel.add(new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 0.14), yellowMat));
-  flywheel.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.64, 0.14), yellowMat));
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.18, 10), gunmetalMat);
-  hub.rotation.x = Math.PI / 2;
-  flywheel.add(hub);
-  crusherGroup.add(flywheel);
+    const flywheel = new THREE.Group();
+    flywheel.position.set(0.1, 1.24, 0.66);
+    const wheelRim = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.11, 16), steelMat);
+    wheelRim.rotation.x = Math.PI / 2;
+    wheelRim.castShadow = true;
+    flywheel.add(wheelRim);
+    flywheel.add(new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.13), yellowMat));
+    flywheel.add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.58, 0.13), yellowMat));
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 10), gunmetalMat);
+    hub.rotation.x = Math.PI / 2;
+    flywheel.add(hub);
+    crusherGroup.add(flywheel);
 
-  root.add(crusherGroup);
+    root.add(crusherGroup);
+    return { group: crusherGroup, shakingJaw, flywheel, x: cx, z: cz };
+  };
 
-  // --- 4. Stage 6: Brushed Stainless Jones Riffle Splitter (Bo‘lgich) + Dublikat Rack ---
+  const crusherUnits = slotZs.map((sz) => {
+    const zone = createDashedZoneGroup(1.85, 1.75);
+    zone.position.set(leftCrusherX, 0, sz);
+    root.add(zone);
+
+    const emptyPad = createEmptySlotPad(1.72, 1.6, 0xf5b82e);
+    emptyPad.position.set(leftCrusherX, 0.005, sz);
+    root.add(emptyPad);
+
+    const unit = buildJawCrusherUnit(leftCrusherX, sz);
+    return { ...unit, emptyPad };
+  });
+
+  // --- 4. CENTER: Brushed Stainless Jones Riffle Splitter (Bo‘lgich) + Dublikat Rack ---
   const splitterGroup = new THREE.Group();
-  splitterGroup.position.set(0.75, 0, convZ);
+  splitterGroup.position.set(0.0, 0, convZ);
 
   const splitPostGeo = new THREE.BoxGeometry(0.1, 1.56, 0.1);
   for (const sx of [-0.46, 0.46]) {
@@ -593,12 +603,12 @@ export function buildMaydalashInterior(
 
   root.add(splitterGroup);
 
-  // Cobalt-and-Oak Dublikat Rack filled with duplicate gravel trays
+  // Cobalt-and-Oak Dublikat Rack directly behind Center Bo‘lgich
   const rackGroup = new THREE.Group();
-  rackGroup.position.set(0.75, 0, -3.72);
+  rackGroup.position.set(0.0, 0, -3.45);
   const rackW = 2.6;
-  const rackD = 0.9;
-  const rackH = 2.45;
+  const rackD = 0.86;
+  const rackH = 2.38;
 
   const upGeo = new THREE.BoxGeometry(0.11, rackH, 0.11);
   for (const rx of [-rackW / 2, rackW / 2]) {
@@ -610,7 +620,7 @@ export function buildMaydalashInterior(
     }
   }
 
-  const shelfHeights = [0.35, 1.02, 1.69, 2.34];
+  const shelfHeights = [0.35, 1.0, 1.65, 2.28];
   const shelfGeo = new THREE.BoxGeometry(rackW + 0.04, 0.08, rackD - 0.02);
   shelfHeights.forEach((sy, idx) => {
     const shelf = new THREE.Mesh(shelfGeo, idx === shelfHeights.length - 1 ? rackBlueMat : oakMat);
@@ -627,7 +637,7 @@ export function buildMaydalashInterior(
       for (let row = 0; row < 2; row++) {
         const tray = createCrushedGravelTrayMesh(stainlessMat, chipRockMat, rackBlueMat);
         tray.position.set(sx, sy, row === 0 ? 0.18 : -0.18);
-        tray.scale.setScalar(0.86);
+        tray.scale.setScalar(0.84);
         tray.visible = false;
         rackGroup.add(tray);
         dupRackSlots.push(tray);
@@ -636,66 +646,81 @@ export function buildMaydalashInterior(
   }
   root.add(rackGroup);
 
-  // --- 5. Stage 7: Round Teal & Brushed-Steel 0.074 mm Ring Pulverizer ---
-  const pulverizerGroup = new THREE.Group();
-  pulverizerGroup.position.set(3.0, 0, convZ);
+  // --- 5. RIGHT SIDE: 3 Expandable `pulverizerSlots` (0.074 mm Ring Pulverizers) ---
+  const gaugeLedMat = new THREE.MeshStandardMaterial({
+    color: 0x5ef2e6,
+    emissive: 0x22d3c5,
+    emissiveIntensity: 1.35,
+    roughness: 0.25,
+  });
 
-  const pulvBase = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.0, 0.62, 12), gunmetalMat);
-  pulvBase.position.y = 0.31;
-  pulvBase.castShadow = true;
-  pulverizerGroup.add(pulvBase);
+  const buildRingPulverizerUnit = (px: number, pz: number) => {
+    const pulverizerGroup = new THREE.Group();
+    pulverizerGroup.position.set(px, 0, pz);
 
-  const pulvDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.88, 1.18, 20), tealMat);
-  pulvDrum.position.y = 1.21;
-  pulvDrum.castShadow = true;
-  pulverizerGroup.add(pulvDrum);
+    const pulvBase = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.92, 0.6, 12), gunmetalMat);
+    pulvBase.position.y = 0.3;
+    pulvBase.castShadow = true;
+    pulverizerGroup.add(pulvBase);
 
-  for (const ry of [0.76, 1.66]) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.12, 20), stainlessMat);
-    ring.position.y = ry;
-    ring.castShadow = true;
-    pulverizerGroup.add(ring);
-  }
+    const pulvDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.8, 1.14, 18), tealMat);
+    pulvDrum.position.y = 1.17;
+    pulvDrum.castShadow = true;
+    pulverizerGroup.add(pulvDrum);
 
-  const pulvLid = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.84, 0.22, 20), steelMat);
-  pulvLid.position.y = 1.9;
-  pulvLid.castShadow = true;
-  pulverizerGroup.add(pulvLid);
+    for (const ry of [0.74, 1.6]) {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.11, 18), stainlessMat);
+      ring.position.y = ry;
+      ring.castShadow = true;
+      pulverizerGroup.add(ring);
+    }
 
-  const pulvRotor = new THREE.Group();
-  pulvRotor.position.y = 2.08;
-  const rotorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.2, 14), stainlessMat);
-  pulvRotor.add(rotorHub);
-  const rotorBar = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.08, 0.14), yellowMat);
-  rotorBar.position.y = 0.06;
-  pulvRotor.add(rotorBar);
-  pulverizerGroup.add(pulvRotor);
+    const pulvLid = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.78, 0.2, 18), steelMat);
+    pulvLid.position.y = 1.84;
+    pulvLid.castShadow = true;
+    pulverizerGroup.add(pulvLid);
 
-  const gaugePanel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.12), steelMat);
-  gaugePanel.position.set(0, 1.24, 0.85);
-  pulverizerGroup.add(gaugePanel);
-  const gaugeLed = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.1, 0.05),
-    new THREE.MeshStandardMaterial({
-      color: 0x5ef2e6,
-      emissive: 0x22d3c5,
-      emissiveIntensity: 1.35,
-      roughness: 0.25,
-    })
-  );
-  gaugeLed.position.set(0, 1.34, 0.91);
-  pulverizerGroup.add(gaugeLed);
+    const pulvRotor = new THREE.Group();
+    pulvRotor.position.y = 2.01;
+    const rotorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.18, 14), stainlessMat);
+    pulvRotor.add(rotorHub);
+    const rotorBar = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.13), yellowMat);
+    rotorBar.position.y = 0.05;
+    pulvRotor.add(rotorBar);
+    pulverizerGroup.add(pulvRotor);
 
-  const ventStack = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.85, 10), stainlessDarkMat);
-  ventStack.position.set(-0.32, 2.35, -0.35);
-  pulverizerGroup.add(ventStack);
+    const gaugePanel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.12), steelMat);
+    gaugePanel.position.set(0, 1.2, 0.78);
+    pulverizerGroup.add(gaugePanel);
+    const gaugeLed = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.05), gaugeLedMat);
+    gaugeLed.position.set(0, 1.3, 0.84);
+    pulverizerGroup.add(gaugeLed);
 
-  root.add(pulverizerGroup);
+    const ventStack = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.8, 10), stainlessDarkMat);
+    ventStack.position.set(-0.28, 2.28, -0.32);
+    pulverizerGroup.add(ventStack);
+
+    root.add(pulverizerGroup);
+    return { group: pulverizerGroup, rotor: pulvRotor, x: px, z: pz };
+  };
+
+  const pulverizerUnits = slotZs.map((sz) => {
+    const zone = createDashedZoneGroup(1.95, 1.8, 0x2dd4bf);
+    zone.position.set(rightPulvX, 0, sz);
+    root.add(zone);
+
+    const emptyPad = createEmptySlotPad(1.8, 1.65, 0x2dd4bf);
+    emptyPad.position.set(rightPulvX, 0.005, sz);
+    root.add(emptyPad);
+
+    const unit = buildRingPulverizerUnit(rightPulvX, sz);
+    return { ...unit, emptyPad };
+  });
 
   // --- 6. Motorized Omborga Sample Cart ---
   const cart = createOmborgaCart(tealMat, yellowMat, steelMat, wheelMat, pouchPaperMat);
-  const palletStop = new THREE.Vector3(3.9, 0, 2.22);
-  const dockStop = new THREE.Vector3(0.75, 0, 2.95);
+  const palletStop = new THREE.Vector3(4.95, 0, 2.45);
+  const dockStop = new THREE.Vector3(0.55, 0, 2.95);
   cart.group.position.copy(palletStop);
   cart.group.rotation.y = Math.PI;
   root.add(cart.group);
@@ -706,8 +731,8 @@ export function buildMaydalashInterior(
     const targetCount = Math.max(2, Math.min(6, targetRaw));
     while (workers.length < targetCount) {
       const idx = workers.length;
-      const pPos = new THREE.Vector3(-3.3, 0, idx % 2 === 0 ? 0.7 : 1.85);
-      const dPos = new THREE.Vector3(-2.68, 0, idx % 2 === 0 ? 0.25 : 0.34);
+      const pPos = new THREE.Vector3(-4.85, 0, idx % 2 === 0 ? 0.35 : 1.55);
+      const dPos = new THREE.Vector3(-4.52, 0, idx % 2 === 0 ? -0.35 : 0.45);
       const w = createMaskedWorkerActor(workerMats, pPos, dPos, (idx * 0.42) % 1);
       workers.push(w);
       root.add(w.group);
@@ -732,14 +757,14 @@ export function buildMaydalashInterior(
   // Seed initial live trays
   {
     const d0 = createDriedCoreSampleMesh(driedCrateMat, rockMat);
-    d0.position.set(-2.45, beltY + 0.03, convZ);
+    d0.position.set(-4.35, beltY + 0.03, convZ);
     root.add(d0);
-    driedInputs.push({ mesh: d0, x: -2.45 });
+    driedInputs.push({ mesh: d0, x: -4.35 });
 
     const c1 = createCrushedGravelTrayMesh(stainlessMat, chipRockMat);
-    c1.position.set(-0.35, beltY + 0.03, convZ);
+    c1.position.set(-1.35, beltY + 0.03, convZ);
     root.add(c1);
-    crushedTrays.push({ mesh: c1, x: -0.35, stage: 'toSplitter', timer: 0 });
+    crushedTrays.push({ mesh: c1, x: -1.35, stage: 'toSplitter', timer: 0 });
 
     const c2 = createCrushedGravelTrayMesh(stainlessMat, chipRockMat);
     c2.position.set(1.55, beltY + 0.03, convZ);
@@ -753,7 +778,7 @@ export function buildMaydalashInterior(
     const pouch = createSealedPouchMesh(pouchPaperMat, tealMat, yellowMat);
     const col = idx % 2;
     const row = Math.floor(idx / 2);
-    pouch.position.set(4.18 + col * 0.52, 0.2 + row * 0.16, 1.0);
+    pouch.position.set(5.15 + col * 0.5, 0.2 + row * 0.16, 1.15);
     root.add(pouch);
     waitingPouches.push(pouch);
   };
@@ -769,14 +794,14 @@ export function buildMaydalashInterior(
     roughness: 1,
   });
 
-  const spawnRockChips = () => {
+  const spawnRockChips = (cx: number, cz: number) => {
     if (particles.length > 26) return;
     for (let i = 0; i < 6; i++) {
       const m = new THREE.Mesh(chipGeo, chipMat);
       m.position.set(
-        -1.6 + (Math.random() - 0.5) * 0.34,
-        1.98 + Math.random() * 0.12,
-        convZ + (Math.random() - 0.5) * 0.3
+        cx + (Math.random() - 0.5) * 0.34,
+        1.92 + Math.random() * 0.12,
+        cz + (Math.random() - 0.5) * 0.3
       );
       root.add(m);
       particles.push({
@@ -793,13 +818,13 @@ export function buildMaydalashInterior(
     }
   };
 
-  const spawnPowderPuff = () => {
+  const spawnPowderPuff = (px: number, pz: number) => {
     if (particles.length > 26) return;
     const m = new THREE.Mesh(powderGeo, powderBaseMat.clone());
     m.position.set(
-      2.68 + (Math.random() - 0.5) * 0.2,
-      2.8 + Math.random() * 0.08,
-      convZ - 0.35 + (Math.random() - 0.5) * 0.2
+      px - 0.28 + (Math.random() - 0.5) * 0.2,
+      2.72 + Math.random() * 0.08,
+      pz - 0.32 + (Math.random() - 0.5) * 0.2
     );
     m.scale.setScalar(0.5 + Math.random() * 0.28);
     root.add(m);
@@ -820,16 +845,55 @@ export function buildMaydalashInterior(
   let cartTimer = 0;
   let powderAcc = 0;
   let crushPulse = 0;
+  let burstCursor = 0;
   const dirVec = new THREE.Vector3();
 
   const update = (dt: number, nowMs: number, params: MaydalashUpdateParams) => {
     if (!root.visible) return;
+
+    const activeCrushers = Math.max(1, Math.min(crusherUnits.length, params.crusherSlots || 1));
+    const activePulverizers = Math.max(
+      1,
+      Math.min(pulverizerUnits.length, params.pulverizerSlots || 1)
+    );
     const globalMult = params.boostActive ? 2.0 : 1.0;
     const crusherSpeed = (0.9 + (params.crusherLevel - 1) * 0.22) * globalMult;
     const pulvSpeed = (0.92 + (params.pulverizerLevel - 1) * 0.22) * globalMult;
     const beltSpeed = (0.96 + (params.crusherLevel - 1) * 0.14) * globalMult;
 
     syncWorkers(params.workerCount);
+
+    // Sync Left crusherSlots + Right pulverizerSlots + Center Bo‘lgich with applyUpgradeVisualTier
+    crushPulse = Math.max(0, crushPulse - dt * 2.2);
+    const jawFreq = (0.018 + params.crusherLevel * 0.002) * globalMult;
+    const jawAmp = 0.055 + crushPulse * 0.04;
+
+    for (let i = 0; i < crusherUnits.length; i++) {
+      const cu = crusherUnits[i];
+      const active = i < activeCrushers;
+      cu.group.visible = active;
+      cu.emptyPad.visible = !active;
+      if (active) {
+        cu.shakingJaw.position.x = 0.24 + Math.sin(nowMs * jawFreq + i * 1.4) * jawAmp;
+        cu.shakingJaw.rotation.z = 0.16 + Math.cos(nowMs * jawFreq + i * 1.4) * 0.08;
+        cu.flywheel.rotation.z -= dt * (5.2 + params.crusherLevel * 1.1) * globalMult;
+        applyUpgradeVisualTier(cu.group, params.crusherLevel);
+      }
+    }
+
+    diverterFlap.rotation.z = Math.sin(nowMs * 0.008 * globalMult) * 0.22;
+    applyUpgradeVisualTier(splitterGroup, Math.max(params.crusherLevel, params.pulverizerLevel));
+
+    for (let i = 0; i < pulverizerUnits.length; i++) {
+      const pu = pulverizerUnits[i];
+      const active = i < activePulverizers;
+      pu.group.visible = active;
+      pu.emptyPad.visible = !active;
+      if (active) {
+        pu.rotor.rotation.y += dt * (6.2 + params.pulverizerLevel * 1.3) * globalMult;
+        applyUpgradeVisualTier(pu.group, params.pulverizerLevel);
+      }
+    }
 
     const visibleQueue = Math.min(queueCrateSlots.length, Math.max(4, params.driedQueue));
     for (let i = 0; i < queueCrateSlots.length; i++) {
@@ -840,15 +904,6 @@ export function buildMaydalashInterior(
     for (let i = 0; i < dupRackSlots.length; i++) {
       dupRackSlots[i].visible = i < visibleDup;
     }
-
-    crushPulse = Math.max(0, crushPulse - dt * 2.2);
-    const jawFreq = (0.018 + params.crusherLevel * 0.002) * globalMult;
-    const jawAmp = 0.055 + crushPulse * 0.04;
-    shakingJaw.position.x = 0.24 + Math.sin(nowMs * jawFreq) * jawAmp;
-    shakingJaw.rotation.z = 0.16 + Math.cos(nowMs * jawFreq) * 0.08;
-    flywheel.rotation.z -= dt * (5.2 + params.crusherLevel * 1.1) * globalMult;
-    diverterFlap.rotation.z = Math.sin(nowMs * 0.008 * globalMult) * 0.22;
-    pulvRotor.rotation.y += dt * (6.2 + params.pulverizerLevel * 1.3) * globalMult;
 
     beltTexMain.offset.x -= dt * 0.72 * beltSpeed;
     beltTexSide.offset.x -= dt * 0.55 * crusherSpeed;
@@ -902,11 +957,11 @@ export function buildMaydalashInterior(
         w.t += dt * wSpeed * 2.2;
         if (w.t >= 0.45 && w.carriedTray.visible) {
           w.carriedTray.visible = false;
-          if (driedInputs.length < 4) {
+          if (driedInputs.length < 3 + activeCrushers) {
             const sample = createDriedCoreSampleMesh(driedCrateMat, rockMat);
-            sample.position.set(-2.68, beltY + 0.03, convZ);
+            sample.position.set(-4.55, beltY + 0.03, convZ);
             root.add(sample);
-            driedInputs.push({ mesh: sample, x: -2.68 });
+            driedInputs.push({ mesh: sample, x: -4.55 });
           }
         }
         if (w.t >= 1) {
@@ -916,67 +971,70 @@ export function buildMaydalashInterior(
       }
     }
 
-    // Dried samples -> Jaw Crusher
+    // Dried samples -> Left Jaw Crushers
     for (let i = driedInputs.length - 1; i >= 0; i--) {
       const item = driedInputs[i];
-      item.x += dt * beltSpeed * 0.94;
+      item.x += dt * beltSpeed * 0.96;
       item.mesh.position.x = item.x;
-      if (item.x >= -1.68) {
+      if (item.x >= leftCrusherX) {
         root.remove(item.mesh);
         disposeTransientGroup(item.mesh);
         driedInputs.splice(i, 1);
 
         crushPulse = 1.0;
-        spawnRockChips();
+        const cSlot = crusherUnits[burstCursor % activeCrushers];
+        burstCursor++;
+        spawnRockChips(cSlot.x, cSlot.z);
 
         const crushed = createCrushedGravelTrayMesh(stainlessMat, chipRockMat);
-        crushed.position.set(-0.98, beltY + 0.03, convZ);
+        crushed.position.set(-2.75, beltY + 0.03, convZ);
         root.add(crushed);
-        crushedTrays.push({ mesh: crushed, x: -0.98, stage: 'toSplitter', timer: 0 });
+        crushedTrays.push({ mesh: crushed, x: -2.75, stage: 'toSplitter', timer: 0 });
       }
     }
 
-    // Crushed gravel -> Riffle Splitter -> Ring Pulverizer -> Sealed 0.074 mm pouch
+    // Crushed gravel -> Center Bo‘lgich -> Right Ring Pulverizers -> Sealed 0.074 mm pouch
     for (let i = crushedTrays.length - 1; i >= 0; i--) {
       const ct = crushedTrays[i];
       if (ct.stage === 'toSplitter') {
-        ct.x += dt * beltSpeed * 0.94;
+        ct.x += dt * beltSpeed * 0.98;
         ct.mesh.position.x = ct.x;
-        if (ct.x >= 0.65) {
+        if (ct.x >= -0.1) {
           ct.stage = 'toPulverizer';
-          ct.x = 1.12;
+          ct.x = 0.55;
           ct.mesh.position.x = ct.x;
 
           const dupTray = createCrushedGravelTrayMesh(stainlessMat, chipRockMat, rackBlueMat);
-          dupTray.position.set(0.75, beltY + 0.03, convZ - 0.42);
+          dupTray.position.set(0.0, beltY + 0.03, convZ - 0.45);
           root.add(dupTray);
-          duplicateTrays.push({ mesh: dupTray, z: convZ - 0.42 });
+          duplicateTrays.push({ mesh: dupTray, z: convZ - 0.45 });
         }
       } else if (ct.stage === 'toPulverizer') {
-        ct.x += dt * beltSpeed * 0.94;
+        ct.x += dt * beltSpeed * 0.98;
         ct.mesh.position.x = ct.x;
-        if (ct.x >= 2.25) {
+        if (ct.x >= 2.7) {
           ct.stage = 'insidePulverizer';
           ct.mesh.visible = false;
           ct.timer = 0;
         }
       } else if (ct.stage === 'insidePulverizer') {
         ct.timer += dt * pulvSpeed;
-        if (ct.timer >= 1.2) {
+        if (ct.timer >= 1.15) {
           root.remove(ct.mesh);
           disposeTransientGroup(ct.mesh);
           const pouch = createSealedPouchMesh(pouchPaperMat, tealMat, yellowMat);
           ct.mesh = pouch;
-          ct.x = 3.8;
+          ct.x = 4.45;
           pouch.position.set(ct.x, beltY + 0.03, convZ);
           root.add(pouch);
           ct.stage = 'exitingPouch';
-          spawnPowderPuff();
+          const pSlot = pulverizerUnits[burstCursor % activePulverizers];
+          spawnPowderPuff(pSlot.x, pSlot.z);
         }
       } else {
-        ct.x += dt * beltSpeed * 0.98;
+        ct.x += dt * beltSpeed * 1.0;
         ct.mesh.position.x = ct.x;
-        if (ct.x >= 4.52) {
+        if (ct.x >= 5.38) {
           root.remove(ct.mesh);
           disposeTransientGroup(ct.mesh);
           crushedTrays.splice(i, 1);
@@ -989,7 +1047,7 @@ export function buildMaydalashInterior(
       const dtItem = duplicateTrays[i];
       dtItem.z -= dt * crusherSpeed * 0.96;
       dtItem.mesh.position.z = dtItem.z;
-      if (dtItem.z <= -3.15) {
+      if (dtItem.z <= -2.95) {
         root.remove(dtItem.mesh);
         disposeTransientGroup(dtItem.mesh);
         duplicateTrays.splice(i, 1);
@@ -999,7 +1057,8 @@ export function buildMaydalashInterior(
     powderAcc += dt * (params.boostActive ? 2.1 : 1.0);
     if (powderAcc >= 0.62) {
       powderAcc = 0;
-      spawnPowderPuff();
+      const pSlot = pulverizerUnits[Math.floor((nowMs / 700) % activePulverizers)];
+      spawnPowderPuff(pSlot.x, pSlot.z);
     }
 
     for (let i = particles.length - 1; i >= 0; i--) {

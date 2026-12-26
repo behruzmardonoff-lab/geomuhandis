@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  applyUpgradeVisualTier,
   createCleanLabBeltTexture,
   createDashedZoneGroup,
   createSealedPouchMesh,
@@ -523,6 +524,8 @@ export function buildLabInterior(
     const beltSpeed = (0.95 + (params.analyzerLevel - 1) * 0.14) * globalMult;
 
     syncWorkers(params.workerCount);
+    applyUpgradeVisualTier(qaqcGroup, params.qaqcLevel);
+    applyUpgradeVisualTier(specGroup, params.analyzerLevel);
 
     const visibleQueue = Math.min(queuePouchSlots.length, Math.max(4, params.labQueue));
     for (let i = 0; i < queuePouchSlots.length; i++) {

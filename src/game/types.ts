@@ -157,6 +157,10 @@ export interface GameState {
   markingLevel: number;
   truckCount: number;
   mechanicCount: number;
+  sawSlots: number;
+  crusherSlots: number;
+  pulverizerSlots: number;
+  rackSlots: number;
   pendingLogistics: number;
   activeMine: MineType;
   unlockedMines: MineType[];

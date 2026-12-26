@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import {
+  applyUpgradeVisualTier,
   createBeltTexture,
   createDashedZoneGroup,
+  createEmptySlotPad,
   createHalfCoreMesh,
   createHazardStripeTexture,
+  createPallet,
   createSealedPouchMesh,
   disposeTransientGroup,
 } from './shared';
@@ -12,6 +15,7 @@ export interface OmborUpdateParams {
   archiveCount: number;
   duplicateCount: number;
   shelfLevel: number;
+  rackSlots: number;
   workerCount: number;
   arbitrationPending: boolean;
   boostActive: boolean;
@@ -259,104 +263,128 @@ export function buildOmborInterior(
     yellow: yellowMat,
   };
 
-  // --- Safety-Yellow & Sky-Blue Dashed Floor Zones ---
-  const rackLeftZone = createDashedZoneGroup(4.0, 1.85);
-  rackLeftZone.position.set(-2.65, 0, -3.55);
-  root.add(rackLeftZone);
+  // --- Two Equal Side-by-Side Bays (Left: 1/2 Kern Arxiv, Right: Dublikat & Zaxira) ---
+  const leftBayZone = createDashedZoneGroup(6.8, 5.7, 0xf5b82e);
+  leftBayZone.position.set(-4.3, 0, -1.35);
+  root.add(leftBayZone);
 
-  const rackRightZone = createDashedZoneGroup(4.0, 1.85);
-  rackRightZone.position.set(2.55, 0, -3.55);
-  root.add(rackRightZone);
+  const rightBayZone = createDashedZoneGroup(6.8, 5.7, 0x38bdf8);
+  rightBayZone.position.set(4.3, 0, -1.35);
+  root.add(rightBayZone);
 
-  const arbitrajZone = createDashedZoneGroup(2.45, 2.15);
-  arbitrajZone.position.set(-0.05, 0, 0.35);
+  // Subtle bay floor divider strip + twin structural steel I-beam columns along X = 0
+  const dividerStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.015, 5.6),
+    new THREE.MeshStandardMaterial({ color: 0xf5b82e, roughness: 0.65 })
+  );
+  dividerStrip.position.set(0.0, 0.014, -1.35);
+  root.add(dividerStrip);
+
+  for (const cz of [-3.95, -1.35]) {
+    const colBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.36), hazardMat);
+    colBase.position.set(0.0, 0.06, cz);
+    root.add(colBase);
+    const colPost = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.15, 0.24), steelMat);
+    colPost.position.set(0.0, 1.12, cz);
+    colPost.castShadow = true;
+    root.add(colPost);
+  }
+
+  // Direct South YUK QABUL Receiving Apron (inside wide double front loading doors)
+  const yukQabulZone = createDashedZoneGroup(6.4, 1.75, 0xf5b82e);
+  yukQabulZone.position.set(0.0, 0, 3.55);
+  root.add(yukQabulZone);
+
+  const dockHazardStrip = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.025, 0.26), hazardMat);
+  dockHazardStrip.position.set(0.0, 0.015, 4.5);
+  dockHazardStrip.receiveShadow = true;
+  root.add(dockHazardStrip);
+
+  const arbitrajZone = createDashedZoneGroup(2.35, 1.9, 0xf5b82e);
+  arbitrajZone.position.set(0.0, 0, 1.1);
   root.add(arbitrajZone);
 
-  const labExitZone = createDashedZoneGroup(2.5, 1.75, 0x38bdf8);
-  labExitZone.position.set(0.0, 0, 3.55);
-  root.add(labExitZone);
-
-  // --- 1. Left (`Kesishdan`), Right (`Maydalash`), and South (`Labga`) Emerald Conveyor Stubs ---
+  // --- 1. Direct YUK QABUL Receiving Conveyor, North Corridor Hub Belt & West/East Lab Pass-Throughs ---
   const beltY = 0.72;
 
-  // Left incoming conveyor stub from Kesish #1 pass-through
-  const kesishBeltFrame = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.14, 0.84), steelMat);
-  kesishBeltFrame.position.set(-4.35, beltY - 0.08, -0.5);
-  kesishBeltFrame.castShadow = true;
-  root.add(kesishBeltFrame);
-  const kesishBelt = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.05, 0.72), beltInMat);
-  kesishBelt.position.set(-4.35, beltY, -0.5);
-  root.add(kesishBelt);
-  for (const lx of [-5.1, -3.6]) {
-    for (const lz of [-0.82, -0.18]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, beltY - 0.1, 0.09), gunmetalMat);
-      leg.position.set(lx, (beltY - 0.1) / 2, lz);
-      root.add(leg);
+  // Direct South YUK QABUL receiving roller conveyor coming straight in from the loading canopy
+  const dockConvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.14, 1.85), steelMat);
+  dockConvFrame.position.set(0.0, beltY - 0.08, 3.6);
+  dockConvFrame.castShadow = true;
+  root.add(dockConvFrame);
+  const dockConvBelt = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.05, 1.85), beltLabMat);
+  dockConvBelt.position.set(0.0, beltY, 3.6);
+  root.add(dockConvBelt);
+
+  // Incoming raw core oak pallets flanking YUK QABUL receiving conveyor
+  for (const px of [-2.25, 2.25]) {
+    const pal = createPallet(oakMat, darkOakMat);
+    pal.position.set(px, 0, 3.55);
+    root.add(pal);
+    for (const [ox, oy, oz] of [
+      [-0.32, 0.32, 0.0],
+      [0.32, 0.32, 0.0],
+      [0.0, 0.64, 0.0],
+    ] as [number, number, number][]) {
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.48), oakMat);
+      crate.position.set(px + ox, oy, 3.55 + oz);
+      crate.castShadow = true;
+      root.add(crate);
     }
   }
 
-  // Right two-way gantry & parallel conveyors toward Maydalash #1
-  const rightGantry = new THREE.Group();
-  rightGantry.position.set(4.95, 0, -0.55);
-  for (const dz of [-1.1, 1.1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.25, 0.2), steelMat);
-    post.position.set(0, 1.125, dz);
-    post.castShadow = true;
-    rightGantry.add(post);
-  }
-  const rightBeam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 2.42), steelMat);
-  rightBeam.position.set(0, 2.25, 0);
-  rightGantry.add(rightBeam);
-  const rightStripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 2.25), hazardMat);
-  rightStripe.position.set(0, 2.1, 0);
-  rightGantry.add(rightStripe);
-  root.add(rightGantry);
+  // North corridor transfer gantry & conveyor stub (connects Ombor <-> Kesish & Maydalash)
+  const northConvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 1.35), steelMat);
+  northConvFrame.position.set(-1.35, beltY - 0.08, -4.1);
+  northConvFrame.castShadow = true;
+  root.add(northConvFrame);
+  const northConvBelt = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 1.35), beltLabMat);
+  northConvBelt.position.set(-1.35, beltY, -4.1);
+  root.add(northConvBelt);
 
-  const addRightBelt = (zPos: number, mat: THREE.Material) => {
-    const f = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 0.7), steelMat);
-    f.position.set(4.2, beltY - 0.08, zPos);
-    f.castShadow = true;
-    root.add(f);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.05, 0.58), mat);
-    b.position.set(4.2, beltY, zPos);
-    root.add(b);
-    for (const lx of [3.35, 5.0]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, beltY - 0.1, 0.62), gunmetalMat);
-      leg.position.set(lx, (beltY - 0.1) / 2, zPos);
-      root.add(leg);
+  const northOutFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 1.35), steelMat);
+  northOutFrame.position.set(1.35, beltY - 0.08, -4.1);
+  northOutFrame.castShadow = true;
+  root.add(northOutFrame);
+  const northOutBelt = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 1.35), beltLabMat);
+  northOutBelt.position.set(1.35, beltY, -4.1);
+  root.add(northOutBelt);
+
+  // West & East glass-winged stainless transfer conveyors directly into Lab #1 and Lab #2
+  const addSideLabTransfer = (xSign: -1 | 1) => {
+    const gate = new THREE.Group();
+    gate.position.set(xSign * 7.85, 0, 1.85);
+    for (const lz of [-0.62, 0.62]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5, 0.14), tealMat);
+      post.position.set(0, 0.75, lz);
+      gate.add(post);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.3, 0.05), glassTealMat);
+      wing.position.set(-xSign * 0.35, 0.7, lz);
+      gate.add(wing);
     }
+    root.add(gate);
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 0.76), stainlessMat);
+    frame.position.set(xSign * 7.35, beltY - 0.08, 1.85);
+    frame.castShadow = true;
+    root.add(frame);
+    const belt = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.05, 0.64),
+      xSign === -1 ? beltInMat : beltOutMat
+    );
+    belt.position.set(xSign * 7.35, beltY, 1.85);
+    root.add(belt);
   };
-  addRightBelt(-1.02, beltOutMat);
-  addRightBelt(-0.08, beltInMat);
+  addSideLabTransfer(-1);
+  addSideLabTransfer(1);
 
-  // South (`Labga`) glass-winged stainless transfer conveyor stub
-  const labPassage = new THREE.Group();
-  labPassage.position.set(-1.35, 0, 3.85);
-  for (const lx of [-0.75, 0.75]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.55, 0.14), tealMat);
-    post.position.set(lx, 0.775, 0);
-    labPassage.add(post);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.35, 0.85), glassTealMat);
-    wing.position.set(lx, 0.72, -0.4);
-    labPassage.add(wing);
-  }
-  root.add(labPassage);
-
-  const labConvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.14, 1.75), stainlessMat);
-  labConvFrame.position.set(-1.35, beltY - 0.08, 3.35);
-  labConvFrame.castShadow = true;
-  root.add(labConvFrame);
-  const labConvBelt = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 1.75), beltLabMat);
-  labConvBelt.position.set(-1.35, beltY, 3.35);
-  root.add(labConvBelt);
-
-  // --- 2. Two Tall Expandable Oak-and-Cobalt Racks PHYSICALLY FILLED with 1/2 Cores & Duplicates ---
+  // --- 2. Six Buyable Oak-and-Cobalt Rack Slots Across Two Equal Side-by-Side Bays (`Stelaj +`) ---
   const buildExpandableRack = (cx: number, cz: number, kind: 'archive' | 'duplicate') => {
     const rg = new THREE.Group();
     rg.position.set(cx, 0, cz);
-    const rw = 3.5;
-    const rd = 0.98;
-    const baseH = 2.55;
+    const rw = 4.0;
+    const rd = 0.94;
+    const baseH = 2.48;
 
     const upGeo = new THREE.BoxGeometry(0.12, baseH, 0.12);
     for (const rx of [-rw / 2, 0, rw / 2]) {
@@ -368,7 +396,7 @@ export function buildOmborInterior(
       }
     }
 
-    const shelfHeights = [0.35, 1.02, 1.69, 2.38];
+    const shelfHeights = [0.35, 1.0, 1.65, 2.34];
     const shelfGeo = new THREE.BoxGeometry(rw + 0.06, 0.085, rd - 0.02);
     shelfHeights.forEach((sy, idx) => {
       const shelf = new THREE.Mesh(shelfGeo, idx === shelfHeights.length - 1 ? rackBlueMat : oakMat);
@@ -382,13 +410,13 @@ export function buildOmborInterior(
     for (let tier = 0; tier < 3; tier++) {
       const sy = shelfHeights[tier] + 0.06;
       for (let col = 0; col < 6; col++) {
-        const sx = -1.4 + col * 0.56;
+        const sx = -1.6 + col * 0.64;
         for (let row = 0; row < 2; row++) {
           const item =
             kind === 'archive'
               ? createHalfCoreMesh(rockMat, cutFaceMat, 0.44, 0.11)
               : createDuplicateTray(stainlessMat, rockMat, rackBlueMat);
-          item.position.set(sx, sy + (kind === 'archive' ? 0.06 : 0), row === 0 ? 0.2 : -0.2);
+          item.position.set(sx, sy + (kind === 'archive' ? 0.06 : 0), row === 0 ? 0.19 : -0.19);
           if (kind === 'archive') item.rotation.y = Math.PI / 2;
           item.visible = false;
           rg.add(item);
@@ -400,21 +428,21 @@ export function buildOmborInterior(
     const expansionTier = new THREE.Group();
     for (const rx of [-rw / 2, 0, rw / 2]) {
       for (const rz of [-rd / 2, rd / 2]) {
-        const ext = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.72, 0.11), rackBlueMat);
-        ext.position.set(rx, baseH + 0.35, rz);
+        const ext = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.68, 0.11), rackBlueMat);
+        ext.position.set(rx, baseH + 0.34, rz);
         expansionTier.add(ext);
       }
     }
     const extShelf = new THREE.Mesh(shelfGeo, oakMat);
-    extShelf.position.set(0, baseH + 0.52, 0);
+    extShelf.position.set(0, baseH + 0.5, 0);
     expansionTier.add(extShelf);
     for (let col = 0; col < 5; col++) {
-      const sx = -1.22 + col * 0.61;
+      const sx = -1.4 + col * 0.7;
       const box = new THREE.Mesh(
-        new THREE.BoxGeometry(0.45, 0.25, 0.6),
+        new THREE.BoxGeometry(0.46, 0.24, 0.58),
         kind === 'archive' ? darkOakMat : stainlessMat
       );
-      box.position.set(sx, baseH + 0.7, 0);
+      box.position.set(sx, baseH + 0.68, 0);
       box.castShadow = true;
       expansionTier.add(box);
     }
@@ -422,51 +450,59 @@ export function buildOmborInterior(
     rg.add(expansionTier);
 
     root.add(rg);
-    return { slots, expansionTier };
+    return { group: rg, slots, expansionTier, kind };
   };
 
-  const archiveRack = buildExpandableRack(-2.65, -3.65, 'archive');
-  const duplicateRack = buildExpandableRack(2.55, -3.65, 'duplicate');
+  // Alternating Left Bay (archive) & Right Bay (duplicate) slots so every `Stelaj +` balances both bays
+  const rackSlotSpecs: { x: number; z: number; kind: 'archive' | 'duplicate' }[] = [
+    { x: -4.3, z: -3.35, kind: 'archive' },
+    { x: 4.3, z: -3.35, kind: 'duplicate' },
+    { x: -4.3, z: -1.35, kind: 'archive' },
+    { x: 4.3, z: -1.35, kind: 'duplicate' },
+    { x: -4.3, z: 0.65, kind: 'archive' },
+    { x: 4.3, z: 0.65, kind: 'duplicate' },
+  ];
 
-  // Extra stacked wooden sample crates beside racks for authentic warehouse richness
-  for (const [cx, cy, cz] of [
-    [-4.55, 0.22, -2.55],
-    [-4.55, 0.62, -2.55],
-    [-3.95, 0.22, -2.55],
-  ] as [number, number, number][]) {
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.38, 0.52), oakMat);
-    crate.position.set(cx, cy, cz);
-    crate.castShadow = true;
-    root.add(crate);
-  }
+  const rackUnits = rackSlotSpecs.map((spec) => {
+    const emptyPad = createEmptySlotPad(
+      4.25,
+      1.18,
+      spec.kind === 'archive' ? 0xf5b82e : 0x38bdf8
+    );
+    emptyPad.position.set(spec.x, 0.006, spec.z);
+    root.add(emptyPad);
+
+    const rack = buildExpandableRack(spec.x, spec.z, spec.kind);
+    return { ...rack, emptyPad };
+  });
 
   // --- 3. Central ARBITRAJ Inspection Desk with Overhead Lamp Arch & Pulsing Ring ---
   const arbitrajGroup = new THREE.Group();
-  arbitrajGroup.position.set(-0.05, 0, 0.35);
+  arbitrajGroup.position.set(0.0, 0, 1.1);
 
   const legGeo = new THREE.BoxGeometry(0.1, 0.84, 0.1);
   for (const tx of [-0.82, 0.82]) {
-    for (const tz of [-0.52, 0.52]) {
+    for (const tz of [-0.5, 0.5]) {
       const leg = new THREE.Mesh(legGeo, gunmetalMat);
       leg.position.set(tx, 0.42, tz);
       leg.castShadow = true;
       arbitrajGroup.add(leg);
     }
   }
-  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 1.25), oakMat);
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.12, 1.2), oakMat);
   tableTop.position.set(0, 0.88, 0);
   tableTop.castShadow = true;
   tableTop.receiveShadow = true;
   arbitrajGroup.add(tableTop);
 
   const archLeft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), steelMat);
-  archLeft.position.set(-0.78, 1.32, -0.45);
+  archLeft.position.set(-0.78, 1.32, -0.44);
   arbitrajGroup.add(archLeft);
   const archRight = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), steelMat);
-  archRight.position.set(0.78, 1.32, -0.45);
+  archRight.position.set(0.78, 1.32, -0.44);
   arbitrajGroup.add(archRight);
   const lampHood = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.12, 0.24), yellowMat);
-  lampHood.position.set(0, 1.72, -0.42);
+  lampHood.position.set(0, 1.72, -0.4);
   lampHood.castShadow = true;
   arbitrajGroup.add(lampHood);
 
@@ -495,40 +531,40 @@ export function buildOmborInterior(
     opacity: 0.9,
     roughness: 0.25,
   });
-  const alertRing = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.065, 10, 36), alertRingMat);
+  const alertRing = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.065, 10, 36), alertRingMat);
   alertRing.rotation.x = Math.PI / 2;
   alertRing.position.set(0, 0.06, 0);
   arbitrajGroup.add(alertRing);
 
   root.add(arbitrajGroup);
 
-  // --- 4. Animated Workers Pushing Hand Carts ---
+  // --- 4. Animated Workers Pushing Hand Carts Across Both Equal Bays & YUK QABUL ---
   const workerRoutes: { mode: 'archive' | 'maydalash' | 'lab'; pts: THREE.Vector3[] }[] = [
     {
       mode: 'archive',
       pts: [
-        new THREE.Vector3(-3.1, 0, 0.45),
-        new THREE.Vector3(-2.85, 0, -2.05),
-        new THREE.Vector3(-1.75, 0, -2.05),
-        new THREE.Vector3(-2.25, 0, 1.85),
+        new THREE.Vector3(-1.45, 0, 2.3),
+        new THREE.Vector3(-6.95, 0, 2.3),
+        new THREE.Vector3(-6.95, 0, -2.35),
+        new THREE.Vector3(-1.45, 0, -2.35),
       ],
     },
     {
       mode: 'lab',
       pts: [
-        new THREE.Vector3(2.55, 0, 0.4),
-        new THREE.Vector3(2.15, 0, 2.35),
-        new THREE.Vector3(0.45, 0, 2.55),
-        new THREE.Vector3(2.25, 0, -1.95),
+        new THREE.Vector3(1.45, 0, 2.3),
+        new THREE.Vector3(6.95, 0, 2.3),
+        new THREE.Vector3(6.95, 0, -2.35),
+        new THREE.Vector3(1.45, 0, -2.35),
       ],
     },
     {
       mode: 'maydalash',
       pts: [
-        new THREE.Vector3(-2.8, 0, 1.9),
-        new THREE.Vector3(2.6, 0, 1.9),
-        new THREE.Vector3(2.65, 0, -0.9),
-        new THREE.Vector3(-1.85, 0, -1.85),
+        new THREE.Vector3(-3.2, 0, 2.45),
+        new THREE.Vector3(3.2, 0, 2.45),
+        new THREE.Vector3(1.45, 0, -0.35),
+        new THREE.Vector3(-1.45, 0, -0.35),
       ],
     },
   ];
@@ -549,38 +585,42 @@ export function buildOmborInterior(
   };
   syncWorkers(2);
 
-  // Live conveyor packets across the 3 doorways
+  // Live conveyor packets across YUK QABUL, North Corridor, and Lab transfer belts
   const packets: BeltPacket[] = [];
-  const spawnBeltPacket = (door: 'kesish' | 'maydalashOut' | 'maydalashIn' | 'lab') => {
-    if (door === 'kesish') {
-      const mesh = createHalfCoreMesh(rockMat, cutFaceMat, 0.44, 0.11);
-      mesh.position.set(-5.25, beltY + 0.09, -0.5);
-      root.add(mesh);
-      packets.push({ mesh, axis: 'x', dir: 1, pos: -5.25, end: -3.45 });
-    } else if (door === 'maydalashOut') {
+  const spawnBeltPacket = (door: 'yukQabul' | 'northIn' | 'northOut' | 'labWest') => {
+    if (door === 'yukQabul') {
       const mesh = new THREE.Group();
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.24, 0.35), orangeMat);
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.38), orangeMat);
       crate.position.y = 0.12;
       crate.castShadow = true;
       mesh.add(crate);
-      mesh.position.set(3.25, beltY + 0.03, -1.02);
+      mesh.position.set(0.0, beltY + 0.03, 4.45);
       root.add(mesh);
-      packets.push({ mesh, axis: 'x', dir: 1, pos: 3.25, end: 5.15 });
-    } else if (door === 'maydalashIn') {
-      const mesh = createSealedPouchMesh(pouchMat, tealMat, yellowMat);
-      mesh.position.set(5.15, beltY + 0.03, -0.08);
+      packets.push({ mesh, axis: 'z', dir: -1, pos: 4.45, end: 2.75 });
+    } else if (door === 'northIn') {
+      const mesh = createHalfCoreMesh(rockMat, cutFaceMat, 0.44, 0.11);
+      mesh.position.set(-1.35, beltY + 0.09, -4.65);
       root.add(mesh);
-      packets.push({ mesh, axis: 'x', dir: -1, pos: 5.15, end: 3.25 });
+      packets.push({ mesh, axis: 'z', dir: 1, pos: -4.65, end: -3.5 });
+    } else if (door === 'northOut') {
+      const mesh = new THREE.Group();
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.34), orangeMat);
+      crate.position.y = 0.11;
+      crate.castShadow = true;
+      mesh.add(crate);
+      mesh.position.set(1.35, beltY + 0.03, -3.5);
+      root.add(mesh);
+      packets.push({ mesh, axis: 'z', dir: -1, pos: -3.5, end: -4.65 });
     } else {
       const mesh = createSealedPouchMesh(pouchMat, tealMat, yellowMat);
-      mesh.position.set(-1.35, beltY + 0.03, 2.55);
+      mesh.position.set(-6.65, beltY + 0.03, 1.85);
       root.add(mesh);
-      packets.push({ mesh, axis: 'z', dir: 1, pos: 2.55, end: 4.15 });
+      packets.push({ mesh, axis: 'x', dir: -1, pos: -6.65, end: -8.05 });
     }
   };
-  spawnBeltPacket('kesish');
-  spawnBeltPacket('maydalashOut');
-  spawnBeltPacket('lab');
+  spawnBeltPacket('yukQabul');
+  spawnBeltPacket('northIn');
+  spawnBeltPacket('labWest');
 
   let packetAcc = 0;
 
@@ -592,21 +632,35 @@ export function buildOmborInterior(
   const update = (dt: number, nowMs: number, params: OmborUpdateParams) => {
     if (!root.visible) return;
     const globalMult = params.boostActive ? 2.0 : 1.0;
+    const activeRackCount = Math.max(2, Math.min(rackUnits.length, params.rackSlots || 2));
 
     syncWorkers(params.workerCount);
 
-    // Physically fill both 36-slot oak-and-cobalt racks based on live state!
-    const visArchive = Math.min(archiveRack.slots.length, Math.max(8, params.archiveCount));
-    for (let i = 0; i < archiveRack.slots.length; i++) {
-      archiveRack.slots[i].visible = i < visArchive;
-    }
-    const visDup = Math.min(duplicateRack.slots.length, Math.max(6, params.duplicateCount));
-    for (let i = 0; i < duplicateRack.slots.length; i++) {
-      duplicateRack.slots[i].visible = i < visDup;
-    }
+    // Sync expandable rackSlots across both equal bays + apply visual upgrade tiers
+    let archiveRemaining = Math.max(10, params.archiveCount);
+    let dupRemaining = Math.max(8, params.duplicateCount);
 
-    archiveRack.expansionTier.visible = params.shelfLevel >= 2;
-    duplicateRack.expansionTier.visible = params.shelfLevel >= 2;
+    for (let i = 0; i < rackUnits.length; i++) {
+      const ru = rackUnits[i];
+      const active = i < activeRackCount;
+      ru.group.visible = active;
+      ru.emptyPad.visible = !active;
+      if (active) {
+        ru.expansionTier.visible = params.shelfLevel >= 2;
+        applyUpgradeVisualTier(ru.group, params.shelfLevel);
+
+        const countForThisRack =
+          ru.kind === 'archive'
+            ? Math.min(ru.slots.length, Math.max(6, archiveRemaining))
+            : Math.min(ru.slots.length, Math.max(5, dupRemaining));
+        for (let s = 0; s < ru.slots.length; s++) {
+          ru.slots[s].visible = s < countForThisRack;
+        }
+        if (ru.kind === 'archive') archiveRemaining = Math.max(6, archiveRemaining - 12);
+        else dupRemaining = Math.max(5, dupRemaining - 12);
+      }
+    }
+    applyUpgradeVisualTier(arbitrajGroup, params.shelfLevel);
 
     if (auditFlash > 0) auditFlash = Math.max(0, auditFlash - dt);
     alertRing.visible = params.arbitrationPending || auditFlash > 0;
@@ -625,13 +679,13 @@ export function buildOmborInterior(
     beltTexLab.offset.x -= dt * 0.65 * globalMult;
 
     packetAcc += dt * globalMult;
-    if (packetAcc >= 1.65) {
+    if (packetAcc >= 1.5) {
       packetAcc = 0;
-      const choices: ('kesish' | 'maydalashOut' | 'maydalashIn' | 'lab')[] = [
-        'kesish',
-        'maydalashOut',
-        'maydalashIn',
-        'lab',
+      const choices: ('yukQabul' | 'northIn' | 'northOut' | 'labWest')[] = [
+        'yukQabul',
+        'northIn',
+        'northOut',
+        'labWest',
       ];
       const pick = choices[Math.floor((nowMs / 1000) % choices.length)];
       if (packets.length < 7) spawnBeltPacket(pick);

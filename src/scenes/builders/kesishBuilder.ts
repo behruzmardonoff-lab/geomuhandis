@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import {
+  applyUpgradeVisualTier,
   createBeltTexture,
   createDashedZoneGroup,
+  createEmptySlotPad,
   createHalfCoreMesh,
   createHazardStripeTexture,
   createPallet,
@@ -12,6 +14,7 @@ import {
 
 export interface KesishUpdateParams {
   sawLevel: number;
+  sawSlots: number;
   ovenLevel: number;
   workerCount: number;
   halfCoresStored: number;
@@ -340,50 +343,46 @@ export function buildKesishInterior(
   };
 
   // --- Safety-Yellow Dashed Floor Outlines ---
-  const rawZone = createDashedZoneGroup(2.5, 3.05);
-  rawZone.position.set(-3.95, 0, 1.2);
+  const rawZone = createDashedZoneGroup(2.15, 3.0);
+  rawZone.position.set(-5.0, 0, 0.35);
   root.add(rawZone);
 
-  const sawZone = createDashedZoneGroup(2.15, 1.95);
-  sawZone.position.set(-0.55, 0, -0.35);
-  root.add(sawZone);
-
-  const ovenZone = createDashedZoneGroup(2.55, 2.35);
-  ovenZone.position.set(2.3, 0, -0.35);
+  const ovenZone = createDashedZoneGroup(2.45, 2.25);
+  ovenZone.position.set(3.75, 0, -0.15);
   root.add(ovenZone);
 
-  const dockZone = createDashedZoneGroup(2.75, 1.75);
-  dockZone.position.set(-0.1, 0, 3.1);
+  const dockZone = createDashedZoneGroup(2.55, 1.5);
+  dockZone.position.set(1.6, 0, 3.15);
   root.add(dockZone);
 
-  const dockStrip = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.025, 0.22), hazardMat);
-  dockStrip.position.set(-0.1, 0.015, 3.88);
+  const dockStrip = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.025, 0.2), hazardMat);
+  dockStrip.position.set(1.6, 0.015, 3.82);
   dockStrip.receiveShadow = true;
   root.add(dockStrip);
 
   const bollardGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.62, 10);
-  for (const bx of [-1.35, 1.15]) {
+  for (const bx of [0.42, 2.78]) {
     const b = new THREE.Mesh(bollardGeo, sawYellowMat);
-    b.position.set(bx, 0.31, 3.72);
+    b.position.set(bx, 0.31, 3.68);
     b.castShadow = true;
     root.add(b);
     const bCap = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.12, 10), gunmetalMat);
-    bCap.position.set(bx, 0.52, 3.72);
+    bCap.position.set(bx, 0.52, 3.68);
     root.add(bCap);
   }
 
-  const dockCrateRef1 = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.4, 0.58), driedCrateMat);
-  dockCrateRef1.position.set(-0.82, 0.2, 3.38);
+  const dockCrateRef1 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.38, 0.56), driedCrateMat);
+  dockCrateRef1.position.set(0.92, 0.19, 3.3);
   dockCrateRef1.castShadow = true;
   root.add(dockCrateRef1);
 
   // --- 1. Oak Core Pallets Stacked with Banded Granite Cores ---
   const palletA = createPallet(oakMat, darkOakMat);
-  palletA.position.set(-3.98, 0, 0.52);
+  palletA.position.set(-5.0, 0, -0.35);
   root.add(palletA);
 
   const palletB = createPallet(oakMat, darkOakMat);
-  palletB.position.set(-3.98, 0, 1.88);
+  palletB.position.set(-5.0, 0, 1.05);
   root.add(palletB);
 
   const fillPalletWithCores = (center: THREE.Vector3) => {
@@ -397,17 +396,19 @@ export function buildKesishInterior(
         const core = createWholeCoreMesh(rockMat, rockEndMat);
         const zOffset = (i - (row.count - 1) / 2) * 0.27;
         core.position.set(center.x + (Math.random() - 0.5) * 0.04, row.y, center.z + zOffset);
-        core.scale.set(1.22, 0.9, 0.9);
+        core.scale.set(1.18, 0.88, 0.88);
         root.add(core);
       }
     });
   };
-  fillPalletWithCores(new THREE.Vector3(-3.98, 0, 0.52));
-  fillPalletWithCores(new THREE.Vector3(-3.98, 0, 1.88));
+  fillPalletWithCores(new THREE.Vector3(-5.0, 0, -0.35));
+  fillPalletWithCores(new THREE.Vector3(-5.0, 0, 1.05));
 
-  // --- 2. Emerald-Green Conveyors ---
+  // --- 2. Dual Parallel Emerald-Green Saw Conveyors Merging into 1 Shared 105°C Oven ---
   const beltY = 0.78;
-  const convZ = -0.35;
+  const laneNorthZ = -1.0;
+  const laneSouthZ = 1.3;
+  const ovenZ = -0.15;
 
   const addConveyorSegment = (
     xStart: number,
@@ -441,101 +442,129 @@ export function buildKesishInterior(
     }
   };
 
-  addConveyorSegment(-2.45, 1.5, convZ, 0.76, conveyorGreenMat);
-  addConveyorSegment(3.1, 4.35, convZ, 0.76, conveyorGreenMat);
+  // North saw lane & South saw lane -> shared oven feeder
+  addConveyorSegment(-3.55, 2.35, laneNorthZ, 0.72, conveyorGreenMat);
+  addConveyorSegment(-3.55, 2.35, laneSouthZ, 0.72, conveyorGreenMat);
+  addConveyorSegment(2.35, 3.05, ovenZ, 0.84, conveyorGreenMat);
+  addConveyorSegment(4.55, 5.55, ovenZ, 0.74, conveyorGreenMat);
 
-  // Side conveyor from Saw back to 1/2 Archive Rack
-  const sideLen = 2.45;
-  const sideX = -0.55;
-  const sideZCenter = -1.92;
-  const sideFrame = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.14, sideLen), steelMat);
+  // Cross-merge collector belt linking both saw lanes directly into the 1 shared 105°C oven
+  const mergeFrame = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 2.95), steelMat);
+  mergeFrame.position.set(2.3, beltY - 0.08, 0.15);
+  mergeFrame.castShadow = true;
+  root.add(mergeFrame);
+  const mergeBelt = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.05, 2.85), conveyorSideGreenMat);
+  mergeBelt.position.set(2.3, beltY, 0.15);
+  mergeBelt.receiveShadow = true;
+  root.add(mergeBelt);
+
+  // Side conveyor from North saw lane back to 1/2 Archive Rack
+  const sideLen = 2.05;
+  const sideX = -0.75;
+  const sideZCenter = -2.25;
+  const sideFrame = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, sideLen), steelMat);
   sideFrame.position.set(sideX, beltY - 0.08, sideZCenter);
   sideFrame.castShadow = true;
   root.add(sideFrame);
 
-  const sideBeltMesh = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, sideLen), conveyorSideGreenMat);
+  const sideBeltMesh = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, sideLen), conveyorSideGreenMat);
   sideBeltMesh.position.set(sideX, beltY, sideZCenter);
   sideBeltMesh.receiveShadow = true;
   root.add(sideBeltMesh);
 
-  const sideLegGeo = new THREE.BoxGeometry(0.09, beltY - 0.1, 0.09);
-  for (const lz of [-1.15, -2.95]) {
-    for (const lx of [sideX - 0.28, sideX + 0.28]) {
-      const leg = new THREE.Mesh(sideLegGeo, gunmetalMat);
-      leg.position.set(lx, (beltY - 0.1) / 2, lz);
-      root.add(leg);
-    }
-  }
-
   const exitPallet = createPallet(oakMat, darkOakMat);
-  exitPallet.position.set(4.35, 0, 1.0);
+  exitPallet.position.set(5.35, 0, 1.3);
   root.add(exitPallet);
 
-  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.92), gunmetalMat);
-  chute.position.set(4.28, 0.58, 0.32);
+  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.92), gunmetalMat);
+  chute.position.set(5.35, 0.56, 0.58);
   chute.rotation.x = 0.42;
   chute.castShadow = true;
   root.add(chute);
 
-  // --- 3. Spinning Yellow & Gunmetal Diamond Saw ---
-  const sawGroup = new THREE.Group();
-  sawGroup.position.set(-0.55, 0, convZ);
+  // --- 3. 4 Expandable Diamond Saw Slots (Buy Extra Saws!) ---
+  const sharedBladeGeo = createSawBladeGeometry(0.6, 22);
+  const buildDiamondSawUnit = (sx: number, sz: number) => {
+    const sawGroup = new THREE.Group();
+    sawGroup.position.set(sx, 0, sz);
 
-  const sawLegGeo = new THREE.BoxGeometry(0.14, 1.88, 0.14);
-  for (const sz of [-0.56, 0.56]) {
-    const post = new THREE.Mesh(sawLegGeo, steelMat);
-    post.position.set(0, 0.94, sz);
-    post.castShadow = true;
-    sawGroup.add(post);
-  }
+    const sawLegGeo = new THREE.BoxGeometry(0.13, 1.84, 0.13);
+    for (const lz of [-0.54, 0.54]) {
+      const post = new THREE.Mesh(sawLegGeo, steelMat);
+      post.position.set(0, 0.92, lz);
+      post.castShadow = true;
+      sawGroup.add(post);
+    }
 
-  const sawCrossbar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 1.28), steelMat);
-  sawCrossbar.position.set(0, 1.9, 0);
-  sawCrossbar.castShadow = true;
-  sawGroup.add(sawCrossbar);
+    const sawCrossbar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 1.24), steelMat);
+    sawCrossbar.position.set(0, 1.86, 0);
+    sawCrossbar.castShadow = true;
+    sawGroup.add(sawCrossbar);
 
-  const sawHood = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.72, 0.72, 0.34, 16, 1, false, -0.15, Math.PI + 0.3),
-    sawYellowMat
-  );
-  sawHood.rotation.z = Math.PI / 2;
-  sawHood.rotation.y = Math.PI / 2;
-  sawHood.position.set(0, 1.26, -0.12);
-  sawHood.castShadow = true;
-  sawGroup.add(sawHood);
+    const sawHood = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 0.68, 0.32, 16, 1, false, -0.15, Math.PI + 0.3),
+      sawYellowMat
+    );
+    sawHood.rotation.z = Math.PI / 2;
+    sawHood.rotation.y = Math.PI / 2;
+    sawHood.position.set(0, 1.24, -0.11);
+    sawHood.castShadow = true;
+    sawGroup.add(sawHood);
 
-  const sawStripe = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.1, 1.18), hazardMat);
-  sawStripe.position.set(0, 1.99, 0);
-  sawGroup.add(sawStripe);
+    const sawStripe = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.1, 1.14), hazardMat);
+    sawStripe.position.set(0, 1.95, 0);
+    sawGroup.add(sawStripe);
 
-  const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.36, 12), gunmetalMat);
-  motor.rotation.x = Math.PI / 2;
-  motor.position.set(0, 1.44, -0.74);
-  motor.castShadow = true;
-  sawGroup.add(motor);
+    const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.34, 12), gunmetalMat);
+    motor.rotation.x = Math.PI / 2;
+    motor.position.set(0, 1.42, -0.72);
+    motor.castShadow = true;
+    sawGroup.add(motor);
 
-  const splashGuard = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.44, 0.03), glassMat);
-  splashGuard.position.set(0, 1.18, 0.52);
-  sawGroup.add(splashGuard);
+    const splashGuard = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.42, 0.03), glassMat);
+    splashGuard.position.set(0, 1.16, 0.5);
+    sawGroup.add(splashGuard);
 
-  const sawBlade = new THREE.Mesh(createSawBladeGeometry(0.64, 22), bladeMetalMat);
-  sawBlade.position.set(0, 1.22, 0.02);
-  sawBlade.castShadow = true;
-  sawGroup.add(sawBlade);
+    const sawBlade = new THREE.Mesh(sharedBladeGeo, bladeMetalMat);
+    sawBlade.position.set(0, 1.2, 0.02);
+    sawBlade.castShadow = true;
+    sawGroup.add(sawBlade);
 
-  const sawHub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.12, 12), sawYellowMat);
-  sawHub.rotation.x = Math.PI / 2;
-  sawHub.position.set(0, 1.22, 0.02);
-  sawGroup.add(sawHub);
+    const sawHub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 12), sawYellowMat);
+    sawHub.rotation.x = Math.PI / 2;
+    sawHub.position.set(0, 1.2, 0.02);
+    sawGroup.add(sawHub);
 
-  root.add(sawGroup);
+    root.add(sawGroup);
+    return { group: sawGroup, blade: sawBlade, x: sx, z: sz };
+  };
+
+  const sawSlotCoords: [number, number][] = [
+    [-2.05, laneNorthZ],
+    [-2.05, laneSouthZ],
+    [0.45, laneNorthZ],
+    [0.45, laneSouthZ],
+  ];
+
+  const sawUnits = sawSlotCoords.map(([sx, sz]) => {
+    const zone = createDashedZoneGroup(1.9, 1.55);
+    zone.position.set(sx, 0, sz);
+    root.add(zone);
+
+    const emptyPad = createEmptySlotPad(1.78, 1.42, 0xf5b82e);
+    emptyPad.position.set(sx, 0.005, sz);
+    root.add(emptyPad);
+
+    const unit = buildDiamondSawUnit(sx, sz);
+    return { ...unit, emptyPad };
+  });
 
   // --- 4. Oak-and-Blue 1/2 Storage Rack (Fills Dynamically!) ---
   const rackGroup = new THREE.Group();
-  rackGroup.position.set(-0.55, 0, -3.72);
-  const rackW = 2.7;
-  const rackD = 0.9;
-  const rackH = 2.45;
+  rackGroup.position.set(-0.75, 0, -3.55);
+  const rackW = 2.8;
+  const rackD = 0.86;
+  const rackH = 2.35;
 
   const upGeo = new THREE.BoxGeometry(0.11, rackH, 0.11);
   for (const rx of [-rackW / 2, rackW / 2]) {
@@ -547,7 +576,7 @@ export function buildKesishInterior(
     }
   }
 
-  const shelfHeights = [0.35, 1.02, 1.69, 2.34];
+  const shelfHeights = [0.35, 1.0, 1.65, 2.26];
   const shelfGeo = new THREE.BoxGeometry(rackW + 0.04, 0.08, rackD - 0.02);
   shelfHeights.forEach((sy, idx) => {
     const shelf = new THREE.Mesh(shelfGeo, idx === shelfHeights.length - 1 ? rackBlueMat : oakMat);
@@ -561,10 +590,10 @@ export function buildKesishInterior(
   for (let tier = 0; tier < 3; tier++) {
     const sy = shelfHeights[tier] + 0.12;
     for (let col = 0; col < 5; col++) {
-      const sx = -1.02 + col * 0.51;
+      const sx = -1.04 + col * 0.52;
       for (let row = 0; row < 2; row++) {
-        const half = createHalfCoreMesh(rockMat, cutFaceMat, 0.44);
-        half.position.set(sx, sy + row * 0.145, row === 0 ? 0.08 : -0.06);
+        const half = createHalfCoreMesh(rockMat, cutFaceMat, 0.42);
+        half.position.set(sx, sy + row * 0.14, row === 0 ? 0.08 : -0.06);
         half.rotation.y = Math.PI / 2;
         half.visible = false;
         rackGroup.add(half);
@@ -574,33 +603,33 @@ export function buildKesishInterior(
   }
   root.add(rackGroup);
 
-  // --- 5. Fiery Matte-Orange 105°C Drying Oven ---
+  // --- 5. ONE Shared Fiery Matte-Orange 105°C Drying Oven ---
   const ovenGroup = new THREE.Group();
-  ovenGroup.position.set(2.3, 0, convZ);
+  ovenGroup.position.set(3.75, 0, ovenZ);
 
-  const oBase = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.65, 1.48), gunmetalMat);
+  const oBase = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.65, 1.56), gunmetalMat);
   oBase.position.set(0, 0.325, 0);
   oBase.castShadow = true;
   ovenGroup.add(oBase);
 
-  const oBody = new THREE.Mesh(new THREE.BoxGeometry(1.88, 1.45, 1.66), ovenOrangeMat);
+  const oBody = new THREE.Mesh(new THREE.BoxGeometry(1.88, 1.48, 1.72), ovenOrangeMat);
   oBody.position.set(0, 1.38, 0);
   oBody.castShadow = true;
   ovenGroup.add(oBody);
 
-  const oTopRim = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.12, 1.76), gunmetalMat);
-  oTopRim.position.set(0, 2.13, 0);
+  const oTopRim = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.12, 1.82), gunmetalMat);
+  oTopRim.position.set(0, 2.15, 0);
   ovenGroup.add(oTopRim);
 
   const oWindowFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.56, 0.12), gunmetalMat);
-  oWindowFrame.position.set(0, 1.24, 0.82);
+  oWindowFrame.position.set(0, 1.24, 0.85);
   ovenGroup.add(oWindowFrame);
 
   const oGlowPane = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.42, 0.08), ovenGlowMat);
-  oGlowPane.position.set(0, 1.24, 0.85);
+  oGlowPane.position.set(0, 1.24, 0.88);
   ovenGroup.add(oGlowPane);
 
-  const mouthGeo = new THREE.BoxGeometry(0.1, 0.44, 0.88);
+  const mouthGeo = new THREE.BoxGeometry(0.1, 0.44, 0.92);
   const mouthIn = new THREE.Mesh(mouthGeo, ovenGlowMat);
   mouthIn.position.set(-0.92, 0.96, 0);
   ovenGroup.add(mouthIn);
@@ -609,22 +638,22 @@ export function buildKesishInterior(
   ovenGroup.add(mouthOut);
 
   const oCtrl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.1), steelMat);
-  oCtrl.position.set(0.66, 1.78, 0.84);
+  oCtrl.position.set(0.66, 1.78, 0.87);
   ovenGroup.add(oCtrl);
   const oLed = new THREE.Mesh(
     new THREE.BoxGeometry(0.14, 0.08, 0.04),
     new THREE.MeshStandardMaterial({ color: 0xffc857, emissive: 0xff9f1c, emissiveIntensity: 1.4 })
   );
-  oLed.position.set(0.66, 1.84, 0.89);
+  oLed.position.set(0.66, 1.84, 0.92);
   ovenGroup.add(oLed);
 
   const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.23, 1.15, 10), gunmetalMat);
-  chimney.position.set(-0.35, 2.7, -0.25);
+  chimney.position.set(-0.35, 2.72, -0.25);
   chimney.castShadow = true;
   ovenGroup.add(chimney);
 
   const chimneyCap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 10), steelMat);
-  chimneyCap.position.set(-0.35, 3.35, -0.25);
+  chimneyCap.position.set(-0.35, 3.36, -0.25);
   ovenGroup.add(chimneyCap);
 
   root.add(ovenGroup);
@@ -639,8 +668,8 @@ export function buildKesishInterior(
     workerMats.overalls,
     driedCrateMat
   );
-  const palletStop = new THREE.Vector3(3.85, 0, 2.22);
-  const dockStop = new THREE.Vector3(0.55, 0, 2.95);
+  const palletStop = new THREE.Vector3(4.65, 0, 2.38);
+  const dockStop = new THREE.Vector3(2.05, 0, 2.98);
   forklift.group.position.copy(palletStop);
   forklift.group.rotation.y = Math.PI;
   root.add(forklift.group);
@@ -651,8 +680,9 @@ export function buildKesishInterior(
     const targetCount = Math.max(2, Math.min(6, targetRaw));
     while (workers.length < targetCount) {
       const idx = workers.length;
-      const pPos = new THREE.Vector3(-3.25, 0, idx % 2 === 0 ? 0.68 : 1.82);
-      const dPos = new THREE.Vector3(-2.35, 0, idx % 2 === 0 ? 0.28 : 0.34);
+      const useSouth = idx % 2 === 1;
+      const pPos = new THREE.Vector3(-4.2, 0, useSouth ? 1.05 : -0.35);
+      const dPos = new THREE.Vector3(-3.45, 0, useSouth ? laneSouthZ - 0.2 : laneNorthZ + 0.35);
       const w = createKesishWorker(workerMats, pPos, dPos, (idx * 0.37) % 1);
       workers.push(w);
       root.add(w.group);
@@ -663,12 +693,13 @@ export function buildKesishInterior(
   };
   syncWorkers(2);
 
-  const rawCores: { mesh: THREE.Group; x: number }[] = [];
+  const rawCores: { mesh: THREE.Group; x: number; laneZ: number; cutX: number }[] = [];
   const archiveHalves: { mesh: THREE.Group; z: number }[] = [];
   const ovenHalves: {
     mesh: THREE.Group;
     x: number;
-    stage: 'toOven' | 'insideOven' | 'exiting';
+    z: number;
+    stage: 'toMerge' | 'merging' | 'toOven' | 'insideOven' | 'exiting';
     ovenTimer: number;
   }[] = [];
   const waitingCrates: THREE.Mesh[] = [];
@@ -677,23 +708,23 @@ export function buildKesishInterior(
   // Seed initial pipeline items
   {
     const c = createWholeCoreMesh(rockMat, rockEndMat);
-    c.position.set(-1.85, beltY + 0.145, convZ);
+    c.position.set(-3.1, beltY + 0.145, laneNorthZ);
     root.add(c);
-    rawCores.push({ mesh: c, x: -1.85 });
+    rawCores.push({ mesh: c, x: -3.1, laneZ: laneNorthZ, cutX: -2.05 });
 
     const h = createHalfCoreMesh(rockMat, cutFaceMat, 0.54);
-    h.position.set(0.55, beltY + 0.08, convZ);
+    h.position.set(1.2, beltY + 0.08, laneNorthZ);
     root.add(h);
-    ovenHalves.push({ mesh: h, x: 0.55, stage: 'toOven', ovenTimer: 0 });
+    ovenHalves.push({ mesh: h, x: 1.2, z: laneNorthZ, stage: 'toMerge', ovenTimer: 0 });
   }
 
   const addWaitingCrate = () => {
     if (waitingCrates.length >= 6) return;
     const idx = waitingCrates.length;
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.34, 0.52), driedCrateMat);
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 0.5), driedCrateMat);
     const col = idx % 2;
     const row = Math.floor(idx / 2);
-    crate.position.set(4.1 + col * 0.55, 0.34 + row * 0.36, 1.0);
+    crate.position.set(5.1 + col * 0.52, 0.34 + row * 0.36, 1.3);
     crate.castShadow = true;
     root.add(crate);
     waitingCrates.push(crate);
@@ -712,15 +743,15 @@ export function buildKesishInterior(
     roughness: 1,
   });
 
-  const spawnCutBurst = () => {
+  const spawnCutBurst = (bx: number, bz: number) => {
     if (particles.length > 26) return;
     for (let i = 0; i < 6; i++) {
       const isWater = i % 2 === 0;
       const m = new THREE.Mesh(isWater ? waterGeo : sparkGeo, isWater ? waterMat : sparkMat);
       m.position.set(
-        -0.55 + (Math.random() - 0.5) * 0.14,
+        bx + (Math.random() - 0.5) * 0.14,
         beltY + 0.25,
-        convZ + (Math.random() - 0.5) * 0.18
+        bz + (Math.random() - 0.5) * 0.18
       );
       root.add(m);
       particles.push({
@@ -741,9 +772,9 @@ export function buildKesishInterior(
     if (particles.length > 26) return;
     const m = new THREE.Mesh(steamGeo, steamBaseMat.clone());
     m.position.set(
-      1.95 + (Math.random() - 0.5) * 0.15,
-      3.42,
-      convZ - 0.25 + (Math.random() - 0.5) * 0.15
+      3.4 + (Math.random() - 0.5) * 0.15,
+      3.44,
+      ovenZ - 0.25 + (Math.random() - 0.5) * 0.15
     );
     m.scale.setScalar(0.55 + Math.random() * 0.3);
     root.add(m);
@@ -763,11 +794,13 @@ export function buildKesishInterior(
   let flState: 'idle' | 'toDock' | 'delivering' | 'toPallet' = 'idle';
   let flTimer = 0;
   let steamAcc = 0;
+  let spawnSlotCursor = 0;
   const dirVec = new THREE.Vector3();
 
   const update = (dt: number, nowMs: number, params: KesishUpdateParams) => {
     if (!root.visible) return;
 
+    const activeSawCount = Math.max(1, Math.min(sawUnits.length, params.sawSlots || 1));
     const globalMult = params.boostActive ? 2.0 : 1.0;
     const sawSpeed = (0.85 + (params.sawLevel - 1) * 0.22) * globalMult;
     const ovenSpeed = (0.9 + (params.ovenLevel - 1) * 0.22) * globalMult;
@@ -775,16 +808,28 @@ export function buildKesishInterior(
 
     syncWorkers(params.workerCount);
 
+    // Sync expandable saw slots + visual upgrade tiers on ALL active saws & shared 105°C oven
+    for (let i = 0; i < sawUnits.length; i++) {
+      const su = sawUnits[i];
+      const active = i < activeSawCount;
+      su.group.visible = active;
+      su.emptyPad.visible = !active;
+      if (active) {
+        su.blade.rotation.z -= dt * (6.5 + params.sawLevel * 1.4) * globalMult;
+        applyUpgradeVisualTier(su.group, params.sawLevel);
+      }
+    }
+    applyUpgradeVisualTier(ovenGroup, params.ovenLevel);
+
     const visibleRackCount = Math.min(rackSlots.length, Math.max(4, params.halfCoresStored));
     for (let i = 0; i < rackSlots.length; i++) {
       rackSlots[i].visible = i < visibleRackCount;
     }
 
-    sawBlade.rotation.z -= dt * (6.5 + params.sawLevel * 1.4) * globalMult;
     beltTexMain.offset.x -= dt * 0.72 * beltSpeed;
     beltTexSide.offset.x -= dt * 0.55 * sawSpeed;
 
-    // Workers carrying whole granite cores to diamond saw belt
+    // Workers carrying whole granite cores to active saw lanes
     for (let i = 0; i < workers.length; i++) {
       const w = workers[i];
       if (!w.group.visible) continue;
@@ -835,11 +880,13 @@ export function buildKesishInterior(
         w.t += dt * wSpeed * 2.2;
         if (w.t >= 0.45 && w.carriedCore.visible) {
           w.carriedCore.visible = false;
-          if (rawCores.length < 4) {
+          if (rawCores.length < 3 + activeSawCount) {
+            const targetSlot = sawUnits[spawnSlotCursor % activeSawCount];
+            spawnSlotCursor++;
             const core = createWholeCoreMesh(rockMat, rockEndMat);
-            core.position.set(-2.3, beltY + 0.145, convZ);
+            core.position.set(-3.4, beltY + 0.145, targetSlot.z);
             root.add(core);
-            rawCores.push({ mesh: core, x: -2.3 });
+            rawCores.push({ mesh: core, x: -3.4, laneZ: targetSlot.z, cutX: targetSlot.x });
           }
         }
         if (w.t >= 1) {
@@ -849,28 +896,36 @@ export function buildKesishInterior(
       }
     }
 
-    // Cores splitting into 2 halves at diamond saw
+    // Cores splitting into 2 halves at their assigned diamond saw slot
     for (let i = rawCores.length - 1; i >= 0; i--) {
       const rc = rawCores[i];
-      rc.x += dt * beltSpeed * 0.92;
+      rc.x += dt * beltSpeed * 0.96;
       rc.mesh.position.x = rc.x;
-      if (rc.x >= -0.58) {
+      if (rc.x >= rc.cutX) {
         root.remove(rc.mesh);
         disposeTransientGroup(rc.mesh);
         rawCores.splice(i, 1);
 
-        spawnCutBurst();
+        spawnCutBurst(rc.cutX, rc.laneZ);
 
-        const halfA = createHalfCoreMesh(rockMat, cutFaceMat, 0.5);
-        halfA.position.set(-0.55, beltY + 0.08, convZ - 0.35);
-        halfA.rotation.y = Math.PI / 2;
-        root.add(halfA);
-        archiveHalves.push({ mesh: halfA, z: convZ - 0.35 });
+        if (archiveHalves.length < 4) {
+          const halfA = createHalfCoreMesh(rockMat, cutFaceMat, 0.48);
+          halfA.position.set(sideX, beltY + 0.08, laneNorthZ - 0.25);
+          halfA.rotation.y = Math.PI / 2;
+          root.add(halfA);
+          archiveHalves.push({ mesh: halfA, z: laneNorthZ - 0.25 });
+        }
 
-        const halfB = createHalfCoreMesh(rockMat, cutFaceMat, 0.54);
-        halfB.position.set(-0.22, beltY + 0.08, convZ);
+        const halfB = createHalfCoreMesh(rockMat, cutFaceMat, 0.52);
+        halfB.position.set(rc.cutX + 0.32, beltY + 0.08, rc.laneZ);
         root.add(halfB);
-        ovenHalves.push({ mesh: halfB, x: -0.22, stage: 'toOven', ovenTimer: 0 });
+        ovenHalves.push({
+          mesh: halfB,
+          x: rc.cutX + 0.32,
+          z: rc.laneZ,
+          stage: 'toMerge',
+          ovenTimer: 0,
+        });
       }
     }
 
@@ -887,29 +942,47 @@ export function buildKesishInterior(
 
     for (let i = ovenHalves.length - 1; i >= 0; i--) {
       const oh = ovenHalves[i];
-      if (oh.stage === 'toOven') {
-        oh.x += dt * beltSpeed * 0.95;
+      if (oh.stage === 'toMerge') {
+        oh.x += dt * beltSpeed * 1.05;
         oh.mesh.position.x = oh.x;
-        if (oh.x >= 1.45) {
+        if (oh.x >= 2.3) {
+          oh.x = 2.3;
+          oh.stage = 'merging';
+        }
+      } else if (oh.stage === 'merging') {
+        const dz = ovenZ - oh.z;
+        const step = dt * beltSpeed * 1.15;
+        if (Math.abs(dz) <= step) {
+          oh.z = ovenZ;
+          oh.mesh.position.z = ovenZ;
+          oh.stage = 'toOven';
+        } else {
+          oh.z += Math.sign(dz) * step;
+          oh.mesh.position.z = oh.z;
+        }
+      } else if (oh.stage === 'toOven') {
+        oh.x += dt * beltSpeed * 0.98;
+        oh.mesh.position.x = oh.x;
+        if (oh.x >= 2.95) {
           oh.stage = 'insideOven';
           oh.mesh.visible = false;
           oh.ovenTimer = 0;
         }
       } else if (oh.stage === 'insideOven') {
         oh.ovenTimer += dt * ovenSpeed;
-        if (oh.ovenTimer >= 1.3) {
+        if (oh.ovenTimer >= 1.15) {
           oh.stage = 'exiting';
-          oh.x = 3.2;
-          oh.mesh.position.x = oh.x;
+          oh.x = 4.65;
+          oh.mesh.position.set(oh.x, beltY + 0.08, ovenZ);
           oh.mesh.visible = true;
           oh.mesh.children.forEach((child) => {
             if (child instanceof THREE.Mesh) child.material = driedCrateMat;
           });
         }
       } else {
-        oh.x += dt * beltSpeed * 0.98;
+        oh.x += dt * beltSpeed * 1.0;
         oh.mesh.position.x = oh.x;
-        if (oh.x >= 4.28) {
+        if (oh.x >= 5.42) {
           root.remove(oh.mesh);
           disposeTransientGroup(oh.mesh);
           ovenHalves.splice(i, 1);

@@ -8,6 +8,7 @@ import { getMechanicHireCost, MAX_MECHANICS } from '../game/economy';
 import {
   formatMoney,
   getAnalyzerUpgradeCost,
+  getCrusherSlotCost,
   getCrusherUpgradeCost,
   getKonWorkerUpgradeCost,
   getLabWorkerUpgradeCost,
@@ -15,14 +16,21 @@ import {
   getMaydalashWorkerUpgradeCost,
   getOmborWorkerUpgradeCost,
   getOvenUpgradeCost,
+  getPulverizerSlotCost,
   getPulverizerUpgradeCost,
   getQaqcUpgradeCost,
+  getRackSlotCost,
   getRigUpgradeCost,
+  getSawSlotCost,
   getSawUpgradeCost,
   getShelfCapacity,
   getShelfUpgradeCost,
   getTruckUpgradeCost,
   getWorkerUpgradeCost,
+  MAX_CRUSHER_SLOTS,
+  MAX_PULVERIZER_SLOTS,
+  MAX_RACK_SLOTS,
+  MAX_SAW_SLOTS,
   MAX_VISIBLE_WORKERS,
   MINE_CONFIGS,
 } from '../game/state';
@@ -44,12 +52,16 @@ interface RoomInspectorDrawerProps {
   onSelectMine: (mine: MineType) => void;
   onOpenRazvedka: () => void;
   onUpgradeSaw: () => void;
+  onBuySawSlot: () => void;
   onUpgradeOven: () => void;
   onAddWorker: () => void;
   onUpgradeCrusher: () => void;
+  onBuyCrusherSlot: () => void;
   onUpgradePulverizer: () => void;
+  onBuyPulverizerSlot: () => void;
   onAddMaydalashWorker: () => void;
   onUpgradeShelf: () => void;
+  onBuyRackSlot: () => void;
   onTriggerArbitration: () => void;
   onAddOmborWorker: () => void;
   onBuyTruck: () => void;
@@ -211,12 +223,16 @@ export function RoomInspectorDrawer({
   onSelectMine,
   onOpenRazvedka,
   onUpgradeSaw,
+  onBuySawSlot,
   onUpgradeOven,
   onAddWorker,
   onUpgradeCrusher,
+  onBuyCrusherSlot,
   onUpgradePulverizer,
+  onBuyPulverizerSlot,
   onAddMaydalashWorker,
   onUpgradeShelf,
+  onBuyRackSlot,
   onTriggerArbitration,
   onAddOmborWorker,
   onBuyTruck,
@@ -232,6 +248,8 @@ export function RoomInspectorDrawer({
   }, [roomId]);
 
   if (!open || !roomId) return null;
+
+  const tierTag = (lvl: number) => (lvl >= 5 ? `D${lvl} ★` : lvl >= 3 ? `D${lvl} ◆` : `D${lvl}`);
 
   const stars = getRoomStarRating(state, roomId);
   const income30s = getRoomIncomePer30s(state, roomId);
@@ -278,7 +296,7 @@ export function RoomInspectorDrawer({
       {
         id: 'mark',
         name: 'Markirovka',
-        badge: `D${state.markingLevel}`,
+        badge: tierTag(state.markingLevel),
         subLabel: 'Hujjatlashtirish',
         icon: 'mark',
         actionLabel: `Daraja oshirish (${formatMoney(markCost)})`,
@@ -308,78 +326,90 @@ export function RoomInspectorDrawer({
   } else if (roomId === 'kesish_1' || roomId === 'kesish_2') {
     staffRole = 'Arra va pech operatorlari';
     staffCount = state.upgrades.workers;
-    staffEfficiencyPct = 100 + (staffCount - 2) * 18 + (state.unlockedBays.includes('kesish_2') ? 80 : 0);
+    staffEfficiencyPct = 100 + (staffCount - 2) * 18 + (state.sawSlots - 1) * 42;
     staffHireCost = getWorkerUpgradeCost(staffCount);
     onHireStaff = onAddWorker;
     miniGameStage = 'kesish';
 
     const sawCost = getSawUpgradeCost(state.upgrades.saw);
+    const sawSlotCost = getSawSlotCost(state.sawSlots);
+    const sawAtMax = state.sawSlots >= MAX_SAW_SLOTS;
     const ovenCost = getOvenUpgradeCost(state.upgrades.oven);
-    const bay2Unlocked = state.unlockedBays.includes('kesish_2');
-    const bay2Cost = LOCKED_BAY_CATALOG.kesish_2.cost;
 
     cards = [
       {
         id: 'saw',
         name: 'Arra',
-        badge: `D${state.upgrades.saw}`,
+        badge: tierTag(state.upgrades.saw),
         subLabel: '1/2 kern kesish',
         icon: 'saw',
-        actionLabel: `Daraja oshirish (${formatMoney(sawCost)})`,
+        actionLabel: `Arra daraja oshirish (${formatMoney(sawCost)})`,
         cost: sawCost,
         canAct: state.cash >= sawCost,
         onTrigger: onUpgradeSaw,
       },
       {
+        id: 'saw_slot',
+        name: 'Arra +',
+        badge: `${state.sawSlots}/${MAX_SAW_SLOTS} ta`,
+        subLabel: sawAtMax ? 'Barcha slot faol' : 'Qo‘shimcha arra',
+        icon: 'bay',
+        actionLabel: sawAtMax
+          ? 'Maksimal arra o‘rnatilgan'
+          : `Yangi arra qo‘shish (${formatMoney(sawSlotCost)})`,
+        cost: sawAtMax ? null : sawSlotCost,
+        canAct: !sawAtMax && state.cash >= sawSlotCost,
+        highlight: !sawAtMax && state.cash >= sawSlotCost,
+        onTrigger: onBuySawSlot,
+      },
+      {
         id: 'oven',
         name: '105°C Pech',
-        badge: `D${state.upgrades.oven}`,
-        subLabel: 'Namlik quritish',
+        badge: tierTag(state.upgrades.oven),
+        subLabel: '1 ta umumiy pech',
         icon: 'oven',
-        actionLabel: `Daraja oshirish (${formatMoney(ovenCost)})`,
+        actionLabel: `Pech daraja oshirish (${formatMoney(ovenCost)})`,
         cost: ovenCost,
         canAct: state.cash >= ovenCost,
         onTrigger: onUpgradeOven,
       },
-      {
-        id: 'kesish_2_card',
-        name: 'Kesish #2',
-        badge: bay2Unlocked ? '×1.8 Faol' : '🔒 Yopiq',
-        subLabel: bay2Unlocked ? 'Qo‘sh liniya' : formatMoney(bay2Cost),
-        icon: 'bay',
-        actionLabel: bay2Unlocked
-          ? `Arra daraja oshirish (${formatMoney(sawCost)})`
-          : `Kesish #2 ochish (${formatMoney(bay2Cost)})`,
-        cost: bay2Unlocked ? sawCost : bay2Cost,
-        canAct: bay2Unlocked ? state.cash >= sawCost : true,
-        highlight: !bay2Unlocked && state.cash >= bay2Cost,
-        onTrigger: () => {
-          if (bay2Unlocked) onUpgradeSaw();
-          else onRequestUnlockBay('kesish_2');
-        },
-      },
     ];
   } else if (roomId === 'ombor_1' || roomId === 'ombor_ext') {
-    staffRole = 'Ombor va arxiv logistlari';
+    staffRole = 'Ombor va Yuk Qabul logistlari';
     staffCount = state.upgrades.omborWorkers;
-    staffEfficiencyPct = 100 + (staffCount - 2) * 18 + (state.unlockedBays.includes('ombor_ext') ? 35 : 0);
+    staffEfficiencyPct = 100 + (staffCount - 2) * 18 + Math.max(0, state.rackSlots - 2) * 16;
     staffHireCost = getOmborWorkerUpgradeCost(staffCount);
     onHireStaff = onAddOmborWorker;
     miniGameStage = 'ombor';
 
+    const rackSlotCost = getRackSlotCost(state.rackSlots);
+    const rackAtMax = state.rackSlots >= MAX_RACK_SLOTS;
     const shelfCost = getShelfUpgradeCost(state.shelfLevel);
     const truckCost = getTruckUpgradeCost(state.truckCount);
-    const extBonus = state.unlockedBays.includes('ombor_ext') ? 32 : 0;
-    const totalCap = getShelfCapacity(state.shelfLevel) + extBonus;
+    const totalCap = getShelfCapacity(state.shelfLevel, state.rackSlots);
 
     cards = [
       {
+        id: 'rack_slot',
+        name: 'Stelaj +',
+        badge: `${state.rackSlots}/${MAX_RACK_SLOTS}`,
+        subLabel: rackAtMax ? 'To‘liq' : '2 bo‘lma',
+        icon: 'bay',
+        actionLabel: rackAtMax
+          ? 'Barcha stelajlar o‘rnatilgan'
+          : `Stelaj + qo‘shish (${formatMoney(rackSlotCost)})`,
+        cost: rackAtMax ? null : rackSlotCost,
+        canAct: !rackAtMax && state.cash >= rackSlotCost,
+        highlight: !rackAtMax && state.cash >= rackSlotCost,
+        onTrigger: onBuyRackSlot,
+      },
+      {
         id: 'shelf',
         name: 'Javonlar',
-        badge: `D${state.shelfLevel}`,
-        subLabel: `Sig‘im: ${totalCap}`,
+        badge: tierTag(state.shelfLevel),
+        subLabel: `Sig‘im ${totalCap}`,
         icon: 'shelf',
-        actionLabel: `Daraja oshirish (${formatMoney(shelfCost)})`,
+        actionLabel: `Javon daraja oshirish (${formatMoney(shelfCost)})`,
         cost: shelfCost,
         canAct: state.cash >= shelfCost,
         onTrigger: onUpgradeShelf,
@@ -402,7 +432,7 @@ export function RoomInspectorDrawer({
         id: 'truck',
         name: 'Yuk mash.',
         badge: `${state.truckCount} ta`,
-        subLabel: `Navbat: ${state.pendingLogistics}`,
+        subLabel: `Navb. ${state.pendingLogistics}`,
         icon: 'truck',
         actionLabel: `Yuk mashinasi + (${formatMoney(truckCost)})`,
         cost: truckCost,
@@ -411,57 +441,74 @@ export function RoomInspectorDrawer({
       },
     ];
   } else if (roomId === 'maydalash_1' || roomId === 'maydalash_2') {
-    staffRole = 'Maydalash operatorlari';
+    staffRole = `Maydalash · Bo‘lgich (${state.duplicateCount} dub.)`;
     staffCount = state.upgrades.maydalashWorkers;
-    staffEfficiencyPct = 100 + (staffCount - 2) * 18 + (state.unlockedBays.includes('maydalash_2') ? 80 : 0);
+    staffEfficiencyPct =
+      100 +
+      (staffCount - 2) * 18 +
+      (state.crusherSlots - 1) * 32 +
+      (state.pulverizerSlots - 1) * 32;
     staffHireCost = getMaydalashWorkerUpgradeCost(staffCount);
     onHireStaff = onAddMaydalashWorker;
     miniGameStage = 'maydalash';
 
     const crusherCost = getCrusherUpgradeCost(state.upgrades.crusher);
+    const crusherSlotCost = getCrusherSlotCost(state.crusherSlots);
+    const crusherAtMax = state.crusherSlots >= MAX_CRUSHER_SLOTS;
     const pulvCost = getPulverizerUpgradeCost(state.upgrades.pulverizer);
-    const bay2Unlocked = state.unlockedBays.includes('maydalash_2');
-    const bay2Cost = LOCKED_BAY_CATALOG.maydalash_2.cost;
+    const pulvSlotCost = getPulverizerSlotCost(state.pulverizerSlots);
+    const pulvAtMax = state.pulverizerSlots >= MAX_PULVERIZER_SLOTS;
 
     cards = [
       {
         id: 'crusher',
         name: '2–3 mm',
-        badge: `D${state.upgrades.crusher}`,
-        subLabel: 'Jag‘li mayd.',
+        badge: tierTag(state.upgrades.crusher),
+        subLabel: 'Chap · Daraja',
         icon: 'crusher',
-        actionLabel: `Daraja oshirish (${formatMoney(crusherCost)})`,
+        actionLabel: `2–3 mm daraja oshirish (${formatMoney(crusherCost)})`,
         cost: crusherCost,
         canAct: state.cash >= crusherCost,
         onTrigger: onUpgradeCrusher,
       },
       {
-        id: 'splitter',
-        name: 'Bo‘lgich',
-        badge: `${state.duplicateCount} dub.`,
-        subLabel: bay2Unlocked ? '2-liniya faol' : 'Dublikat oqimi',
-        icon: 'splitter',
-        actionLabel: bay2Unlocked
-          ? `Oqimni tezlatish (${formatMoney(crusherCost)})`
-          : `Maydalash #2 ochish (${formatMoney(bay2Cost)})`,
-        cost: bay2Unlocked ? crusherCost : bay2Cost,
-        canAct: bay2Unlocked ? state.cash >= crusherCost : true,
-        highlight: !bay2Unlocked && state.cash >= bay2Cost,
-        onTrigger: () => {
-          if (bay2Unlocked) onUpgradeCrusher();
-          else onRequestUnlockBay('maydalash_2');
-        },
+        id: 'crusher_slot',
+        name: 'Mayd. +',
+        badge: `${state.crusherSlots}/${MAX_CRUSHER_SLOTS}`,
+        subLabel: crusherAtMax ? 'To‘liq' : 'Chap slot',
+        icon: 'bay',
+        actionLabel: crusherAtMax
+          ? 'Chap maydalagichlar to‘liq'
+          : `Yangi 2–3 mm maydalagich (${formatMoney(crusherSlotCost)})`,
+        cost: crusherAtMax ? null : crusherSlotCost,
+        canAct: !crusherAtMax && state.cash >= crusherSlotCost,
+        highlight: !crusherAtMax && state.cash >= crusherSlotCost,
+        onTrigger: onBuyCrusherSlot,
       },
       {
         id: 'pulverizer',
         name: '0.074 mm',
-        badge: `D${state.upgrades.pulverizer}`,
-        subLabel: 'Kukunlash',
+        badge: tierTag(state.upgrades.pulverizer),
+        subLabel: 'O‘ng · Daraja',
         icon: 'pulverizer',
-        actionLabel: `Daraja oshirish (${formatMoney(pulvCost)})`,
+        actionLabel: `0.074 mm daraja oshirish (${formatMoney(pulvCost)})`,
         cost: pulvCost,
         canAct: state.cash >= pulvCost,
         onTrigger: onUpgradePulverizer,
+      },
+      {
+        id: 'pulverizer_slot',
+        name: 'Kukun. +',
+        badge: `${state.pulverizerSlots}/${MAX_PULVERIZER_SLOTS}`,
+        subLabel: pulvAtMax ? 'To‘liq' : 'O‘ng slot',
+        icon: 'bay',
+        actionLabel: pulvAtMax
+          ? 'O‘ng kukunlagichlar to‘liq'
+          : `Yangi 0.074 mm kukunlagich (${formatMoney(pulvSlotCost)})`,
+        cost: pulvAtMax ? null : pulvSlotCost,
+        canAct: !pulvAtMax && state.cash >= pulvSlotCost,
+        highlight: !pulvAtMax && state.cash >= pulvSlotCost,
+        onTrigger: onBuyPulverizerSlot,
       },
     ];
   } else if (roomId === 'lab_1' || roomId === 'lab_2') {
@@ -481,7 +528,7 @@ export function RoomInspectorDrawer({
       {
         id: 'qaqc',
         name: 'QA/QC',
-        badge: `D${state.qaqcLevel}`,
+        badge: tierTag(state.qaqcLevel),
         subLabel: 'Standart/Blank',
         icon: 'qaqc',
         actionLabel: `Daraja oshirish (${formatMoney(qaqcCost)})`,
@@ -492,7 +539,7 @@ export function RoomInspectorDrawer({
       {
         id: 'analyzer',
         name: 'Tahlil',
-        badge: `D${state.analyzerLevel}`,
+        badge: tierTag(state.analyzerLevel),
         subLabel: lastAssay ? `Au ${lastAssay.auGpt} · Cu ${lastAssay.cuPct}%` : 'Au · Cu · Fe',
         icon: 'analyzer',
         actionLabel: `Daraja oshirish (${formatMoney(analyzerCost)})`,
@@ -683,8 +730,8 @@ export function RoomInspectorDrawer({
           </button>
         </div>
 
-        {/* Horizontal Grid of Square Machine Icon Cards */}
-        <div className="mt-2 grid grid-cols-3 gap-2">
+        {/* Horizontal Grid of Square Machine / Slot Icon Cards */}
+        <div className={`mt-2 grid ${cards.length >= 4 ? 'grid-cols-4 gap-1.5' : 'grid-cols-3 gap-2'}`}>
           {cards.map((card, idx) => {
             const isSelected = idx === safeIdx;
             return (
@@ -693,7 +740,9 @@ export function RoomInspectorDrawer({
                 id={`inspector-card-${card.id}`}
                 type="button"
                 onClick={() => setSelectedIdx(idx)}
-                className={`relative flex flex-col items-center justify-between rounded-xl border p-2 text-center transition ${
+                className={`relative flex flex-col items-center justify-between rounded-xl border ${
+                  cards.length >= 4 ? 'p-1.5' : 'p-2'
+                } text-center transition ${
                   isSelected
                     ? 'border-amber-300 bg-gradient-to-b from-amber-500/30 to-amber-900/40 shadow-[0_0_12px_rgba(245,184,46,0.3)]'
                     : 'border-amber-300/25 bg-black/30 hover:border-amber-300/55 hover:bg-amber-500/10'
@@ -711,15 +760,15 @@ export function RoomInspectorDrawer({
                   {card.badge}
                 </span>
 
-                <div className="my-1 flex h-8 w-8 items-center justify-center rounded-lg bg-black/30">
+                <div className="my-1 flex h-7 w-7 items-center justify-center rounded-lg bg-black/30 sm:h-8 sm:w-8">
                   <StationSvgIcon kind={card.icon} />
                 </div>
 
                 <div className="w-full leading-tight">
-                  <div className="truncate text-[10.5px] font-extrabold text-amber-50">
+                  <div className="truncate text-[10px] font-extrabold text-amber-50 sm:text-[10.5px]">
                     {card.name}
                   </div>
-                  <div className="truncate text-[8.5px] font-medium text-amber-200/65">
+                  <div className="truncate text-[8px] font-medium text-amber-200/65 sm:text-[8.5px]">
                     {card.subLabel}
                   </div>
                 </div>

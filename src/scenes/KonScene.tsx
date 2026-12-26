@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { formatMoney, MAX_VISIBLE_RIGS, MINE_CONFIGS } from '../game/state';
 import type { MineType } from '../game/types';
+import { applyUpgradeVisualTier } from './builders/shared';
 
 export interface KonSceneProps {
   rigCount: number;
@@ -794,6 +795,7 @@ export function KonScene({
 
       syncRigs();
       syncWorkers();
+      applyUpgradeVisualTier(benchGroup, mLvl);
 
       // Update visible stacked core boxes at loading zone
       const visibleBoxes = Math.min(stackedCoreBoxes.length, Math.max(2, rawQ));
@@ -802,8 +804,10 @@ export function KonScene({
       }
 
       // Animate spinning & plunging drill rigs + dust puffs
+      const rigTierLevel = Math.max(1, propsRef.current.rigCount + Math.floor((mLvl - 1) / 2));
       const drillSpeed = (1.0 + Math.max(0, propsRef.current.rigCount - 1) * 0.14) * globalMult;
       drillRigs.forEach((rig) => {
+        applyUpgradeVisualTier(rig.group, rigTierLevel);
         rig.phase += dt * 2.2 * drillSpeed;
         const plunge = 0.5 + 0.5 * Math.sin(rig.phase);
         rig.rotaryHead.position.y = 1.45 + plunge * 1.05;

@@ -40,6 +40,7 @@ import {
   getArbitrationReward,
   getCoreBoxPayout,
   getCratePayout,
+  getCrusherSlotCost,
   getCrusherUpgradeCost,
   getKonWorkerUpgradeCost,
   getLabWorkerUpgradeCost,
@@ -48,9 +49,12 @@ import {
   getOmborWorkerUpgradeCost,
   getOvenUpgradeCost,
   getPouchPayout,
+  getPulverizerSlotCost,
   getPulverizerUpgradeCost,
   getQaqcUpgradeCost,
+  getRackSlotCost,
   getRigUpgradeCost,
+  getSawSlotCost,
   getSawUpgradeCost,
   getShelfCapacity,
   getShelfUpgradeCost,
@@ -58,6 +62,10 @@ import {
   getWorkerUpgradeCost,
   hasSavedProgress,
   loadGameState,
+  MAX_CRUSHER_SLOTS,
+  MAX_PULVERIZER_SLOTS,
+  MAX_RACK_SLOTS,
+  MAX_SAW_SLOTS,
   MAX_VISIBLE_WORKERS,
   MINE_CONFIGS,
   resetGameState,
@@ -152,6 +160,10 @@ export function App() {
     state.markingLevel,
     state.truckCount,
     state.mechanicCount,
+    state.sawSlots,
+    state.crusherSlots,
+    state.pulverizerSlots,
+    state.rackSlots,
     state.pendingLogistics,
     state.activeMine,
     state.unlockedMines,
@@ -387,7 +399,7 @@ export function App() {
       const intervalMs = Math.max(1800, Math.round(4600 / boostMult));
       const timer = window.setInterval(() => {
         setState((prev) => {
-          const cap = getShelfCapacity(prev.shelfLevel) + (prev.unlockedBays.includes('ombor_ext') ? 32 : 0);
+          const cap = getShelfCapacity(prev.shelfLevel, prev.rackSlots);
           return {
             ...prev,
             halfCoresStored: Math.min(cap, prev.halfCoresStored + 1),
@@ -879,13 +891,23 @@ export function App() {
     }));
   }, []);
 
-  // --- Kesish / Maydalash / Ombor / Lab Upgrade Handlers ---
+  // --- Kesish / Maydalash / Ombor / Lab Upgrade & Slot Expansion Handlers ---
   const handleUpgradeSaw = useCallback(() => {
     setState((prev) => {
       const cost = getSawUpgradeCost(prev.upgrades.saw);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
       return { ...prev, cash: prev.cash - cost, upgrades: { ...prev.upgrades, saw: prev.upgrades.saw + 1 } };
+    });
+  }, []);
+
+  const handleBuySawSlot = useCallback(() => {
+    setState((prev) => {
+      if (prev.sawSlots >= MAX_SAW_SLOTS) return prev;
+      const cost = getSawSlotCost(prev.sawSlots);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, sawSlots: prev.sawSlots + 1 };
     });
   }, []);
 
@@ -925,6 +947,16 @@ export function App() {
     });
   }, []);
 
+  const handleBuyCrusherSlot = useCallback(() => {
+    setState((prev) => {
+      if (prev.crusherSlots >= MAX_CRUSHER_SLOTS) return prev;
+      const cost = getCrusherSlotCost(prev.crusherSlots);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, crusherSlots: prev.crusherSlots + 1 };
+    });
+  }, []);
+
   const handleUpgradePulverizer = useCallback(() => {
     setState((prev) => {
       const cost = getPulverizerUpgradeCost(prev.upgrades.pulverizer);
@@ -935,6 +967,16 @@ export function App() {
         cash: prev.cash - cost,
         upgrades: { ...prev.upgrades, pulverizer: prev.upgrades.pulverizer + 1 },
       };
+    });
+  }, []);
+
+  const handleBuyPulverizerSlot = useCallback(() => {
+    setState((prev) => {
+      if (prev.pulverizerSlots >= MAX_PULVERIZER_SLOTS) return prev;
+      const cost = getPulverizerSlotCost(prev.pulverizerSlots);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, pulverizerSlots: prev.pulverizerSlots + 1 };
     });
   }, []);
 
@@ -958,6 +1000,16 @@ export function App() {
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
       return { ...prev, cash: prev.cash - cost, shelfLevel: prev.shelfLevel + 1 };
+    });
+  }, []);
+
+  const handleBuyRackSlot = useCallback(() => {
+    setState((prev) => {
+      if (prev.rackSlots >= MAX_RACK_SLOTS) return prev;
+      const cost = getRackSlotCost(prev.rackSlots);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, rackSlots: prev.rackSlots + 1 };
     });
   }, []);
 
@@ -1096,7 +1148,7 @@ export function App() {
   const handleHalfCoreStored = useCallback(() => {
     if (showTitle || stateRef.current.isBankrupt || isStageBlocked('kesish')) return;
     setState((prev) => {
-      const cap = getShelfCapacity(prev.shelfLevel) + (prev.unlockedBays.includes('ombor_ext') ? 32 : 0);
+      const cap = getShelfCapacity(prev.shelfLevel, prev.rackSlots);
       return { ...prev, halfCoresStored: Math.min(cap + 40, prev.halfCoresStored + 1) };
     });
   }, [showTitle]);
@@ -1420,12 +1472,16 @@ export function App() {
                 onSelectMine={handleSelectMine}
                 onOpenRazvedka={() => setRazvedkaOpen(true)}
                 onUpgradeSaw={handleUpgradeSaw}
+                onBuySawSlot={handleBuySawSlot}
                 onUpgradeOven={handleUpgradeOven}
                 onAddWorker={handleAddWorker}
                 onUpgradeCrusher={handleUpgradeCrusher}
+                onBuyCrusherSlot={handleBuyCrusherSlot}
                 onUpgradePulverizer={handleUpgradePulverizer}
+                onBuyPulverizerSlot={handleBuyPulverizerSlot}
                 onAddMaydalashWorker={handleAddMaydalashWorker}
                 onUpgradeShelf={handleUpgradeShelf}
+                onBuyRackSlot={handleBuyRackSlot}
                 onTriggerArbitration={() => handleRunArbitration()}
                 onAddOmborWorker={handleAddOmborWorker}
                 onBuyTruck={handleBuyTruck}

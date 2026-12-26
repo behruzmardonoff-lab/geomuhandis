@@ -138,11 +138,8 @@ export const COMPLEX_ROOM_ORDER: ComplexRoomId[] = [
   'ombor_1',
   'maydalash_1',
   'lab_1',
-  'kesish_2',
-  'maydalash_2',
   'lab_2',
   'tamir_ustaxonasi',
-  'ombor_ext',
 ];
 
 export function getUnlockedInspectableRooms(state: GameState): ComplexRoomId[] {
@@ -182,11 +179,15 @@ export function getStageBayMultiplier(state: GameState, stage: 'kon' | 'kesish' 
       return m;
     }
     case 'kesish':
-      return state.unlockedBays.includes('kesish_2') ? 1.8 : 1.0;
+      return 1.0 + Math.max(0, state.sawSlots - 1) * 0.42;
     case 'ombor':
-      return state.unlockedBays.includes('ombor_ext') ? 1.35 : 1.0;
+      return 1.0 + Math.max(0, state.rackSlots - 2) * 0.16;
     case 'maydalash':
-      return state.unlockedBays.includes('maydalash_2') ? 1.8 : 1.0;
+      return (
+        1.0 +
+        Math.max(0, state.crusherSlots - 1) * 0.32 +
+        Math.max(0, state.pulverizerSlots - 1) * 0.32
+      );
     case 'lab':
       return state.unlockedBays.includes('lab_2') ? 1.85 : 1.0;
   }
@@ -202,17 +203,30 @@ export function getRoomStarRating(state: GameState, roomId: ComplexRoomId): numb
     }
     case 'kesish_1':
     case 'kesish_2': {
-      const score = state.upgrades.saw + state.upgrades.oven + (state.upgrades.workers - 1) + (state.unlockedBays.includes('kesish_2') ? 2 : 0);
+      const score =
+        state.upgrades.saw +
+        state.upgrades.oven +
+        (state.upgrades.workers - 1) +
+        Math.max(0, state.sawSlots - 1);
       return Math.min(5, Math.max(1, Math.floor(score / 2)));
     }
     case 'ombor_1':
     case 'ombor_ext': {
-      const score = state.shelfLevel + state.truckCount + (state.upgrades.omborWorkers - 1) + (state.unlockedBays.includes('ombor_ext') ? 2 : 0);
+      const score =
+        state.shelfLevel +
+        state.truckCount +
+        (state.upgrades.omborWorkers - 1) +
+        Math.max(0, state.rackSlots - 2);
       return Math.min(5, Math.max(1, Math.floor(score / 2)));
     }
     case 'maydalash_1':
     case 'maydalash_2': {
-      const score = state.upgrades.crusher + state.upgrades.pulverizer + (state.upgrades.maydalashWorkers - 1) + (state.unlockedBays.includes('maydalash_2') ? 2 : 0);
+      const score =
+        state.upgrades.crusher +
+        state.upgrades.pulverizer +
+        (state.upgrades.maydalashWorkers - 1) +
+        Math.max(0, state.crusherSlots - 1) +
+        Math.max(0, state.pulverizerSlots - 1);
       return Math.min(5, Math.max(1, Math.floor(score / 2)));
     }
     case 'lab_1':
@@ -251,15 +265,20 @@ export function getRoomIncomePer30s(state: GameState, roomId: ComplexRoomId): nu
         state.activeMine,
         state.richGoldBonus
       );
-      const speed = 1 + (state.upgrades.saw - 1) * 0.2 + (state.upgrades.oven - 1) * 0.2 + (state.upgrades.workers - 2) * 0.15;
-      const factor = roomId === 'kesish_2' ? 0.8 : 1.0;
-      return Math.round(cratePay * 4.5 * speed * factor * boostMult);
+      const speed =
+        (1 +
+          (state.upgrades.saw - 1) * 0.2 +
+          (state.upgrades.oven - 1) * 0.2 +
+          (state.upgrades.workers - 2) * 0.15) *
+        getStageBayMultiplier(state, 'kesish');
+      return Math.round(cratePay * 4.5 * speed * boostMult);
     }
     case 'ombor_1':
     case 'ombor_ext': {
-      const baseArb = 210 + (state.shelfLevel - 1) * 35 + state.truckCount * 22;
-      const factor = roomId === 'ombor_ext' ? 0.55 : 1.0;
-      return Math.round(baseArb * factor * boostMult);
+      const baseArb =
+        (210 + (state.shelfLevel - 1) * 35 + state.truckCount * 22 + Math.max(0, state.rackSlots - 2) * 45) *
+        getStageBayMultiplier(state, 'ombor');
+      return Math.round(baseArb * boostMult);
     }
     case 'maydalash_1':
     case 'maydalash_2': {
@@ -270,12 +289,12 @@ export function getRoomIncomePer30s(state: GameState, roomId: ComplexRoomId): nu
         state.richGoldBonus
       );
       const speed =
-        1 +
-        (state.upgrades.crusher - 1) * 0.2 +
-        (state.upgrades.pulverizer - 1) * 0.22 +
-        (state.upgrades.maydalashWorkers - 2) * 0.15;
-      const factor = roomId === 'maydalash_2' ? 0.8 : 1.0;
-      return Math.round(pouchPay * 4.2 * speed * factor * boostMult);
+        (1 +
+          (state.upgrades.crusher - 1) * 0.2 +
+          (state.upgrades.pulverizer - 1) * 0.22 +
+          (state.upgrades.maydalashWorkers - 2) * 0.15) *
+        getStageBayMultiplier(state, 'maydalash');
+      return Math.round(pouchPay * 4.2 * speed * boostMult);
     }
     case 'lab_1':
     case 'lab_2': {
@@ -309,9 +328,6 @@ export function getTotalComplexIncomePer30s(state: GameState): number {
 
   if (state.unlockedMines.includes('mis')) total += getRoomIncomePer30s(state, 'kon_mis');
   if (state.unlockedMines.includes('temir')) total += getRoomIncomePer30s(state, 'kon_temir');
-  if (state.unlockedBays.includes('kesish_2')) total += getRoomIncomePer30s(state, 'kesish_2');
-  if (state.unlockedBays.includes('ombor_ext')) total += getRoomIncomePer30s(state, 'ombor_ext');
-  if (state.unlockedBays.includes('maydalash_2')) total += getRoomIncomePer30s(state, 'maydalash_2');
   if (state.unlockedBays.includes('lab_2')) total += getRoomIncomePer30s(state, 'lab_2');
 
   return Math.round(total);
