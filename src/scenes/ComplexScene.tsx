@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { isComplexRoomUnlocked, LOCKED_BAY_CATALOG } from '../game/bays';
+import { geoAudio } from '../game/audio';
+import { SHIFT_DURATION_SECONDS } from '../game/economy';
 import { formatMoney, MAX_VISIBLE_TRUCKS } from '../game/state';
 import type { ComplexRoomId, ExpandableBayId, GameState } from '../game/types';
 import { buildKesishInterior } from './builders/kesishBuilder';
@@ -12,6 +14,13 @@ import {
 } from './builders/labBuilder';
 import { buildMaydalashInterior } from './builders/maydalashBuilder';
 import { buildOmborInterior } from './builders/omborBuilder';
+import {
+  createBurstSystem,
+  createDayNightRig,
+  createMicroIconSystem,
+  elasticScale,
+  type BounceEntry,
+} from './builders/juice';
 import { createDashedZoneGroup, createSealedPouchMesh } from './builders/shared';
 
 export interface ComplexSceneProps {
@@ -1614,6 +1623,36 @@ export function ComplexScene({
 
     let lastTime = performance.now();
     let elapsed = 0;
+    // --- Phase 8B Juice: day/night rig, sparkle bursts, elastic bounce, micro-icons ---
+    const dayNight = createDayNightRig(scene, sunLight, ambientLight, hemiLight, 1);
+    const bursts = createBurstSystem(scene);
+    const microIcons = createMicroIconSystem(scene);
+    const bounces: BounceEntry[] = [];
+    const roomLevelSnapshot = (st: GameState): Record<string, number> => ({
+      kesish_1: st.upgrades.saw + st.upgrades.oven + st.upgrades.workers + st.sawSlots,
+      maydalash_1:
+        st.upgrades.crusher + st.upgrades.pulverizer + st.upgrades.maydalashWorkers +
+        st.crusherSlots + st.pulverizerSlots,
+      ombor_1: st.upgrades.omborWorkers + st.shelfLevel + st.rackSlots,
+      geologlar_xonasi: st.geologistCount + st.geologistLevel + st.qaqcLevel,
+      lab_eritish: st.furnaceLevel + st.furnaceSlots + st.upgrades.furnaceWorkers,
+      lab_tahlil: st.analyzerLevel + st.analyzerSlots + st.upgrades.labWorkers,
+    });
+    let prevLevels: Record<string, number> | null = null;
+    const prevUnlocked: Record<string, boolean> = {};
+    let microTimer = 3.0;
+    let pendingFix: { t: number; pos: THREE.Vector3 } | null = null;
+    const juiceBounce = (roomId: string, withSound: boolean) => {
+      const g = roomMachineGroups[roomId];
+      const def = INDOOR_ROOMS.find((r) => r.id === roomId);
+      if (!g || !def) return;
+      const existing = bounces.find((b) => b.group === g);
+      if (existing) existing.t = 0;
+      else bounces.push({ group: g, baseScale: g.scale.x, t: 0 });
+      bursts.burst(new THREE.Vector3(def.popupWorld.x, def.popupWorld.y + 0.4, def.popupWorld.z), 18);
+      if (withSound) geoAudio.playUpgradeBounce();
+    };
+
     let rafId = 0;
 
     const animate = (now: number) => {
@@ -1625,6 +1664,71 @@ export function ComplexScene({
       const currState = propsRef.current.state;
       const boostActive = currState.boostRemaining > 0;
       const boostMult = boostActive ? 2.0 : 1.0;
+
+      // --- Phase 8B juice per-frame ---
+      dayNight.update(dt, currState.shiftElapsed / SHIFT_DURATION_SECONDS);
+      {
+        const levels = roomLevelSnapshot(currState);
+        let bounced = false;
+        if (prevLevels) {
+          for (const id of Object.keys(levels)) {
+            if (levels[id] > (prevLevels[id] ?? levels[id])) {
+              juiceBounce(id, !bounced);
+              bounced = true;
+            }
+          }
+        }
+        prevLevels = levels;
+        for (const def of INDOOR_ROOMS) {
+          const u = isComplexRoomUnlocked(currState, def.id);
+          if (def.id in prevUnlocked && u && !prevUnlocked[def.id]) {
+            juiceBounce(def.id, !bounced);
+            bounced = true;
+          }
+          prevUnlocked[def.id] = u;
+        }
+        for (let i = bounces.length - 1; i >= 0; i--) {
+          const b = bounces[i];
+          b.t += dt;
+          const k = elasticScale(b.t);
+          b.group.scale.setScalar(b.baseScale * k);
+          if (b.t >= 1.1) {
+            b.group.scale.setScalar(b.baseScale);
+            bounces.splice(i, 1);
+          }
+        }
+        bursts.update(dt);
+
+        // Tiny occasional micro-icon bubbles (max 3 live, spaced out)
+        microTimer -= dt;
+        if (pendingFix) {
+          pendingFix.t -= dt;
+          if (pendingFix.t <= 0) {
+            microIcons.spawn('✓', pendingFix.pos);
+            pendingFix = null;
+          }
+        }
+        if (microTimer <= 0) {
+          microTimer = 4 + Math.random() * 4;
+          const open = INDOOR_ROOMS.filter((r) => isComplexRoomUnlocked(currState, r.id));
+          const room = open[Math.floor(Math.random() * open.length)];
+          if (room) {
+            const pos = new THREE.Vector3(
+              room.popupWorld.x + (Math.random() - 0.5) * 1.6,
+              room.popupWorld.y + 0.9,
+              room.popupWorld.z + (Math.random() - 0.5) * 0.8
+            );
+            const roll = Math.random();
+            if (boostActive && roll < 0.6) microIcons.spawn('⚡', pos);
+            else if (roll < 0.5 && !pendingFix) {
+              microIcons.spawn('🔧', pos);
+              pendingFix = { t: 1.8, pos: pos.clone() };
+            } else if (room.id === 'lab_tahlil' || room.id === 'lab_eritish') microIcons.spawn('💎', pos);
+            else if (boostActive) microIcons.spawn('⚡', pos);
+          }
+        }
+        microIcons.update(dt);
+      }
 
       const currAuditNonce = propsRef.current.arbitrationPulseNonce ?? 0;
       if (currAuditNonce !== lastAuditNonce) {
@@ -1995,6 +2099,8 @@ export function ComplexScene({
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       controls.dispose();
+      bursts.dispose();
+      microIcons.dispose();
 
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();

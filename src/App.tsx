@@ -11,6 +11,7 @@ import { RoomInspectorDrawer } from './components/RoomInspectorDrawer';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
 import { geoAudio } from './game/audio';
+import { FlyingCoins } from './components/FlyingCoins';
 import {
   getStageBayMultiplier,
   getTotalComplexIncomePer30s,
@@ -1451,6 +1452,7 @@ export function App() {
           boostActive={state.boostRemaining > 0}
           rawCoreQueue={state.rawCoreQueue}
           cash={state.cash}
+          shiftElapsed={state.shiftElapsed}
           activeMine={state.activeMine}
           unlockedMines={state.unlockedMines}
           explorationState={state.explorationState}
@@ -1522,6 +1524,8 @@ export function App() {
               setFinanceOpen(true);
             }}
           />
+
+          <FlyingCoins cash={state.cash} contractsCompleted={state.contractsCompleted} />
 
           {/* Logical 2-View Switcher: ONLY Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines & Razvedka) */}
           <nav

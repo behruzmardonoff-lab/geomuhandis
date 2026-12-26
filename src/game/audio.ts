@@ -70,6 +70,60 @@ class GeoAudioEngine {
     });
   }
 
+  private tone(freq: number, start: number, dur: number, vol: number, type: OscillatorType = 'sine'): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(vol, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  }
+
+  /** Crisp rubbery "boing" pop for elastic upgrade bounce. */
+  public playUpgradeBounce(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.2);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.07, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.24);
+    this.tone(1318, now + 0.07, 0.14, 0.03);
+  }
+
+  /** Tiny bright coin chime for flying coin arrival. */
+  public playCoinChime(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.tone(1568, now, 0.12, 0.04);
+    this.tone(2093, now + 0.045, 0.16, 0.035);
+  }
+
+  /** Short rising arpeggio when a contract is completed. */
+  public playContractComplete(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, now + i * 0.075, 0.22, 0.06, 'triangle'));
+  }
+
   public playBoost(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

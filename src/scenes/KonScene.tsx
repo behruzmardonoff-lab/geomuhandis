@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { SHIFT_DURATION_SECONDS } from '../game/economy';
+import { createDayNightRig } from './builders/juice';
 import {
   formatMoney,
   getRigSlotCost,
@@ -22,6 +24,7 @@ export interface KonSceneProps {
   truckCount: number;
   boostActive: boolean;
   rawCoreQueue: number;
+  shiftElapsed?: number;
   cash: number;
   activeMine: MineType;
   unlockedMines: MineType[];
@@ -928,6 +931,7 @@ export function KonScene({
   truckCount,
   boostActive,
   rawCoreQueue,
+  shiftElapsed = 0,
   cash,
   activeMine,
   unlockedMines,
@@ -950,6 +954,7 @@ export function KonScene({
     truckCount,
     boostActive,
     rawCoreQueue,
+    shiftElapsed,
     cash,
     activeMine,
     unlockedMines,
@@ -968,6 +973,7 @@ export function KonScene({
     truckCount,
     boostActive,
     rawCoreQueue,
+    shiftElapsed,
     cash,
     activeMine,
     unlockedMines,
@@ -2388,10 +2394,13 @@ export function KonScene({
     let truckDustAcc = 0;
     let rafId = 0;
 
+    const dayNight = createDayNightRig(scene, sunLight, ambientLight, hemiLight, 0.9);
+
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       prevTime = now;
+      dayNight.update(dt, (propsRef.current.shiftElapsed ?? 0) / SHIFT_DURATION_SECONDS);
 
       const {
         rigSlots: currRigSlots,
