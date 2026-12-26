@@ -1,5 +1,6 @@
 import { SHIFT_DURATION_SECONDS } from '../game/economy';
 import { formatMoney, MINE_CONFIGS } from '../game/state';
+import { t, type Language } from '../game/i18n';
 import type { MineType, StageId } from '../game/types';
 
 interface TopHudProps {
@@ -11,8 +12,8 @@ interface TopHudProps {
   shiftDay: number;
   shiftElapsed: number;
   creditAtRisk: boolean;
-  muted: boolean;
-  onToggleMute: () => void;
+  lang: Language;
+  onOpenMenu: () => void;
   onOpenContracts: () => void;
   onOpenFinance: () => void;
 }
@@ -36,8 +37,8 @@ export function TopHud({
   shiftDay,
   shiftElapsed,
   creditAtRisk,
-  muted,
-  onToggleMute,
+  lang,
+  onOpenMenu,
   onOpenContracts,
   onOpenFinance,
 }: TopHudProps) {
@@ -139,7 +140,7 @@ export function TopHud({
                 : 'hud-btn text-amber-100'
             }`}
           >
-            <span className="whitespace-nowrap">Shartnoma</span>
+            <span className="whitespace-nowrap">{t(lang, 'hudContracts')}</span>
             {claimableContracts > 0 && (
               <span className="font-mono-num inline-flex h-4 min-w-[15px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-extrabold text-white">
                 {claimableContracts}
@@ -157,30 +158,19 @@ export function TopHud({
               creditAtRisk || cash < 0 ? 'border-red-400/80 text-red-200' : 'text-amber-100'
             }`}
           >
-            <span className="whitespace-nowrap">Moliya</span>
+            <span className="whitespace-nowrap">{t(lang, 'hudFinance')}</span>
           </button>
 
-          {/* Mute Toggle */}
+          {/* Menyu (pause) */}
           <button
-            id="mute-toggle-btn"
+            id="btn-open-menu"
             type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Ovozni yoqish' : 'Ovozni o‘chirish'}
-            title={muted ? 'Ovozni yoqish' : 'Ovozni o‘chirish'}
-            className="hud-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-amber-200"
+            onClick={onOpenMenu}
+            aria-label={t(lang, 'hudMenu')}
+            title={t(lang, 'hudMenu')}
+            className="hud-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base font-bold leading-none text-amber-200"
           >
-            {muted ? (
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-amber-200/55" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M11 5L6 9H2v6h4l5 4V5z" strokeLinejoin="round" />
-                <path d="M23 9l-6 6M17 9l6 6" strokeLinecap="round" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-amber-300" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M11 5L6 9H2v6h4l5 4V5z" strokeLinejoin="round" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" strokeLinecap="round" />
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" strokeLinecap="round" opacity="0.7" />
-              </svg>
-            )}
+            ☰
           </button>
         </div>
       </div>

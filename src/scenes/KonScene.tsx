@@ -23,6 +23,8 @@ export interface KonSceneProps {
   workerCount: number;
   truckCount: number;
   boostActive: boolean;
+  /** Freezes all simulation/animation deltas (menu / title open). */
+  paused?: boolean;
   rawCoreQueue: number;
   shiftElapsed?: number;
   cash: number;
@@ -930,6 +932,7 @@ export function KonScene({
   workerCount,
   truckCount,
   boostActive,
+  paused = false,
   rawCoreQueue,
   shiftElapsed = 0,
   cash,
@@ -953,6 +956,7 @@ export function KonScene({
     workerCount,
     truckCount,
     boostActive,
+    paused,
     rawCoreQueue,
     shiftElapsed,
     cash,
@@ -972,6 +976,7 @@ export function KonScene({
     workerCount,
     truckCount,
     boostActive,
+    paused,
     rawCoreQueue,
     shiftElapsed,
     cash,
@@ -2487,6 +2492,10 @@ export function KonScene({
       rafId = requestAnimationFrame(animate);
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       prevTime = now;
+      if (propsRef.current.paused) {
+        renderer.render(scene, camera);
+        return;
+      }
       biomeSunTint.setHex(
         propsRef.current.activeMine === 'mis' ? 0xffe1b8 : propsRef.current.activeMine === 'temir' ? 0xf0f6ff : 0xfff2d2
       );

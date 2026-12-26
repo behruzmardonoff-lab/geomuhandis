@@ -197,6 +197,8 @@ export interface GameState {
   contractsCompleted: number;
   isBankrupt: boolean;
   muted: boolean;
+  audioVolume: number;
+  language: 'uz' | 'ru' | 'en';
   credit: CreditState;
   rockHardness: number;
   savedAt: number;

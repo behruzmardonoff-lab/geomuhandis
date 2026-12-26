@@ -230,6 +230,8 @@ export function createInitialState(): GameState {
     contractsCompleted: 0,
     isBankrupt: false,
     muted: false,
+    audioVolume: 0.8,
+    language: 'uz',
     credit: {
       debt: 0,
       interestRate: 0.08,
@@ -858,6 +860,9 @@ export function loadGameState(): GameState {
           : 0,
       isBankrupt: Boolean(parsed.isBankrupt),
       muted: Boolean(parsed.muted),
+      audioVolume:
+        typeof parsed.audioVolume === 'number' ? Math.min(1, Math.max(0, parsed.audioVolume)) : 0.8,
+      language: parsed.language === 'ru' || parsed.language === 'en' ? parsed.language : 'uz',
       credit: {
         ...fallback.credit,
         ...(parsed.credit ?? {}),
@@ -903,8 +908,10 @@ export function saveGameState(state: GameState): void {
   }
 }
 
-export function resetGameState(): GameState {
-  const fresh = createInitialState();
+export function resetGameState(
+  keep?: Pick<GameState, 'muted' | 'audioVolume' | 'language'>
+): GameState {
+  const fresh = { ...createInitialState(), ...(keep ?? {}) };
   saveGameState(fresh);
   return fresh;
 }

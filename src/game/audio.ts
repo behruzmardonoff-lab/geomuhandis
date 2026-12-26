@@ -3,6 +3,26 @@
 class GeoAudioEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private volume = 0.8;
+  private master: GainNode | null = null;
+
+  private out(ctx: AudioContext): AudioNode {
+    if (!this.master) {
+      this.master = ctx.createGain();
+      this.master.gain.value = this.volume;
+      this.master.connect(ctx.destination);
+    }
+    return this.master;
+  }
+
+  public setVolume(volume: number): void {
+    this.volume = Math.min(1, Math.max(0, volume));
+    if (this.master) this.master.gain.value = this.volume;
+  }
+
+  public getVolume(): number {
+    return this.volume;
+  }
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
@@ -41,7 +61,7 @@ class GeoAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.06);
   }
@@ -62,7 +82,7 @@ class GeoAudioEngine {
     gain.gain.linearRampToValueAtTime(vol, start + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(start);
     osc.stop(start + dur + 0.02);
   }
@@ -82,7 +102,7 @@ class GeoAudioEngine {
     gain.gain.linearRampToValueAtTime(0.07, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.24);
     this.tone(1318, now + 0.07, 0.14, 0.03);
@@ -127,7 +147,7 @@ class GeoAudioEngine {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.3);
   }
@@ -154,7 +174,7 @@ class GeoAudioEngine {
 
     osc1.connect(gain);
     osc2.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
 
     osc1.start(now);
     osc2.start(now + 0.065);
@@ -177,7 +197,7 @@ class GeoAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.095);
   }
@@ -202,7 +222,7 @@ class GeoAudioEngine {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.125);
   }
@@ -222,7 +242,7 @@ class GeoAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.065);
   }
@@ -245,7 +265,7 @@ class GeoAudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.out(ctx));
       osc.start(start);
       osc.stop(start + 0.26);
     });
@@ -267,7 +287,7 @@ class GeoAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.17);
   }
@@ -292,7 +312,7 @@ class GeoAudioEngine {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.105);
   }
@@ -315,7 +335,7 @@ class GeoAudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.out(ctx));
       osc.start(start);
       osc.stop(start + 0.3);
     });
@@ -343,7 +363,7 @@ class GeoAudioEngine {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.out(ctx));
       osc.start(start);
       osc.stop(start + 0.1);
     });

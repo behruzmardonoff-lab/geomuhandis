@@ -9,6 +9,8 @@ import { MiniGameModal } from './components/MiniGameModal';
 import { RazvedkaModal } from './components/RazvedkaModal';
 import { RoomInspectorDrawer } from './components/RoomInspectorDrawer';
 import { TitleScreen } from './components/TitleScreen';
+import { MenuModal } from './components/MenuModal';
+import type { Language } from './game/i18n';
 import { TopHud } from './components/TopHud';
 import { geoAudio } from './game/audio';
 import { FlyingCoins } from './components/FlyingCoins';
@@ -113,6 +115,9 @@ function updateContractProgress(
 export function App() {
   const [state, setState] = useState<GameState>(() => loadGameState());
   const [showTitle, setShowTitle] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [quitNotice, setQuitNotice] = useState(false);
+  const isPaused = showTitle || menuOpen;
   const [hadExistingSave, setHadExistingSave] = useState(() => hasSavedProgress());
 
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
@@ -146,6 +151,10 @@ export function App() {
   useEffect(() => {
     geoAudio.setMuted(state.muted);
   }, [state.muted]);
+
+  useEffect(() => {
+    geoAudio.setVolume(state.audioVolume);
+  }, [state.audioVolume]);
 
   // Auto-save to localStorage whenever core progress changes
   useEffect(() => {
@@ -213,10 +222,13 @@ export function App() {
     state.upgrades.labWorkers,
     state.upgrades.konWorkers,
     state.muted,
+    state.audioVolume,
+    state.language,
   ]);
 
   // Smooth countdown timer for 2× Tezlik & +25% Mini-game bonus
   useEffect(() => {
+    if (isPaused) return;
     if (state.boostRemaining <= 0 && state.bonusRewardRemaining <= 0) return;
     const interval = window.setInterval(() => {
       setState((prev) => ({
@@ -227,11 +239,11 @@ export function App() {
       }));
     }, 100);
     return () => window.clearInterval(interval);
-  }, [state.boostRemaining > 0, state.bonusRewardRemaining > 0]);
+  }, [isPaused, state.boostRemaining > 0, state.bonusRewardRemaining > 0]);
 
   // End-of-Shift 60s clock & fixed expense settlement
   useEffect(() => {
-    if (showTitle || state.isBankrupt) return;
+    if (isPaused || state.isBankrupt) return;
     const timer = window.setInterval(() => {
       setState((prev) => {
         if (prev.isBankrupt) return prev;
@@ -250,7 +262,7 @@ export function App() {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [showTitle, state.isBankrupt]);
+  }, [isPaused, state.isBankrupt]);
 
   // Auto-hide shift summary toast after 6s
   useEffect(() => {
@@ -261,7 +273,7 @@ export function App() {
 
   // Dynamic Random Events scheduler & countdown
   useEffect(() => {
-    if (showTitle || state.isBankrupt) return;
+    if (isPaused || state.isBankrupt) return;
 
     if (activeEvent) {
       const tick = window.setInterval(() => {
@@ -283,7 +295,7 @@ export function App() {
     const res = getResistanceProfile(stateRef.current);
     const delayMs = Math.max(18000, Math.round(34000 - res.scaleIndex * 1800));
     const spawnTimer = window.setTimeout(() => {
-      if (showTitle || stateRef.current.isBankrupt) return;
+      if (isPaused || stateRef.current.isBankrupt) return;
       const ev = createRandomEvent(eventIdRef.current++, stateRef.current);
       geoAudio.playAlertBeep();
       setActiveEvent(ev);
@@ -293,11 +305,11 @@ export function App() {
     }, delayMs);
 
     return () => window.clearTimeout(spawnTimer);
-  }, [showTitle, state.isBankrupt, activeEvent?.id]);
+  }, [isPaused, state.isBankrupt, activeEvent?.id]);
 
   // Exploration (`Razvedka`) countdown timer
   useEffect(() => {
-    if (state.explorationState.status !== 'surveying') return;
+    if (isPaused || state.explorationState.status !== 'surveying') return;
     const interval = window.setInterval(() => {
       setState((prev) => {
         if (prev.explorationState.status !== 'surveying') return prev;
@@ -334,11 +346,11 @@ export function App() {
       });
     }, 250);
     return () => window.clearInterval(interval);
-  }, [state.explorationState.status]);
+  }, [isPaused, state.explorationState.status]);
 
   // Arbitration audit timer
   useEffect(() => {
-    if (state.arbitrationPending || showTitle || state.isBankrupt) return;
+    if (state.arbitrationPending || isPaused || state.isBankrupt) return;
     const interval = window.setInterval(() => {
       setState((prev) => {
         if (prev.arbitrationPending) return prev;
@@ -351,11 +363,11 @@ export function App() {
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [state.arbitrationPending, showTitle, state.isBankrupt]);
+  }, [state.arbitrationPending, isPaused, state.isBankrupt]);
 
   // Lightweight background upstream flow when viewing a single-room scene
   useEffect(() => {
-    if (showTitle || state.isBankrupt || state.activeStage === 'majmua') return;
+    if (isPaused || state.isBankrupt || state.activeStage === 'majmua') return;
     const boostMult = state.boostRemaining > 0 ? 2 : 1;
 
     if (state.activeStage === 'kesish') {
@@ -448,7 +460,7 @@ export function App() {
 
     return undefined;
   }, [
-    showTitle,
+    isPaused,
     state.isBankrupt,
     state.activeStage,
     state.rigCount,
@@ -478,11 +490,28 @@ export function App() {
   const handleContinueGame = useCallback(() => {
     geoAudio.playClick();
     setShowTitle(false);
+    setMenuOpen(false);
+  }, []);
+
+  const handleLoadLast = useCallback(() => {
+    geoAudio.playClick();
+    const loaded = loadGameState();
+    setState(loaded);
+    setActiveEvent(null);
+    setShiftToast(null);
+    setPopups([]);
+    setShowTitle(false);
+    setMenuOpen(false);
   }, []);
 
   const handleStartNewGame = useCallback(() => {
     geoAudio.playClick();
-    const fresh = resetGameState();
+    const cur = stateRef.current;
+    const fresh = resetGameState({
+      muted: cur.muted,
+      audioVolume: cur.audioVolume,
+      language: cur.language,
+    });
     setState(fresh);
     setHadExistingSave(false);
     setSelectedComplexRoom(null);
@@ -493,6 +522,45 @@ export function App() {
     setLastAssay(null);
     setPopups([]);
     setShowTitle(false);
+    setMenuOpen(false);
+  }, []);
+
+  const handleOpenMenu = useCallback(() => {
+    geoAudio.playClick();
+    setMenuOpen(true);
+  }, []);
+
+  const handleCloseMenu = useCallback(() => {
+    geoAudio.playClick();
+    setMenuOpen(false);
+  }, []);
+
+  const handleMenuToTitle = useCallback(() => {
+    geoAudio.playClick();
+    saveGameState(stateRef.current);
+    setHadExistingSave(hasSavedProgress());
+    setMenuOpen(false);
+    setShowTitle(true);
+  }, []);
+
+  const handleVolume = useCallback((v: number) => {
+    geoAudio.setVolume(v);
+    setState((prev) => ({ ...prev, audioVolume: v }));
+  }, []);
+
+  const handleLanguage = useCallback((language: Language) => {
+    setState((prev) => ({ ...prev, language }));
+  }, []);
+
+  const handleQuit = useCallback(() => {
+    saveGameState(stateRef.current);
+    setHadExistingSave(hasSavedProgress());
+    try {
+      window.close();
+    } catch {
+      // ignored
+    }
+    setQuitNotice(true);
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -1444,6 +1512,7 @@ export function App() {
       {/* Active 3D Scene: ONLY Unified Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines) */}
       {isKonView ? (
         <KonScene
+          paused={isPaused}
           rigSlots={state.rigSlots}
           rigLevel={state.rigLevel}
           markingLevel={state.markingLevel}
@@ -1464,6 +1533,7 @@ export function App() {
         />
       ) : (
         <ComplexScene
+          paused={isPaused}
           state={state}
           selectedRoomId={selectedComplexRoom}
           inspectorOpen={inspectorOpen}
@@ -1514,8 +1584,8 @@ export function App() {
             shiftDay={state.shiftDay}
             shiftElapsed={state.shiftElapsed}
             creditAtRisk={state.credit.isAtRisk}
-            muted={state.muted}
-            onToggleMute={handleToggleMute}
+            lang={state.language}
+            onOpenMenu={handleOpenMenu}
             onOpenContracts={() => {
               geoAudio.playClick();
               setContractsOpen(true);
@@ -1901,14 +1971,35 @@ export function App() {
         onRestart={handleStartNewGame}
       />
 
+      <MenuModal
+        open={menuOpen && !showTitle}
+        lang={state.language}
+        muted={state.muted}
+        volume={state.audioVolume}
+        onToggleMute={handleToggleMute}
+        onVolume={handleVolume}
+        onResume={handleCloseMenu}
+        onToTitle={handleMenuToTitle}
+      />
+
       {/* Translucent Title Screen Overlay over live animated 3D scene */}
       {showTitle && (
         <TitleScreen
           hasSave={hadExistingSave}
-          savedCash={state.cash}
-          savedShiftDay={state.shiftDay}
+          savedCash={hadExistingSave ? loadGameState().cash : state.cash}
+          savedShiftDay={hadExistingSave ? loadGameState().shiftDay : state.shiftDay}
+          lang={state.language}
+          muted={state.muted}
+          volume={state.audioVolume}
+          quitNotice={quitNotice}
+          onStart={handleContinueGame}
+          onLoadLast={handleLoadLast}
           onStartNew={handleStartNewGame}
-          onContinue={handleContinueGame}
+          onToggleMute={handleToggleMute}
+          onVolume={handleVolume}
+          onLanguage={handleLanguage}
+          onQuit={handleQuit}
+          onDismissQuit={() => setQuitNotice(false)}
         />
       )}
     </main>

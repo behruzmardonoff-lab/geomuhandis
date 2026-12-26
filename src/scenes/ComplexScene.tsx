@@ -27,6 +27,8 @@ export interface ComplexSceneProps {
   selectedRoomId: ComplexRoomId | null;
   inspectorOpen: boolean;
   arbitrationPulseNonce?: number;
+  /** Freezes all simulation/animation deltas (menu / title open). */
+  paused?: boolean;
   /** Stage of an active breakdown event (🔧 bubble shows only while this is set). */
   breakdownStage?: StageId | null;
   onSelectRoom: (roomId: ComplexRoomId) => void;
@@ -316,6 +318,7 @@ export function ComplexScene({
   selectedRoomId,
   inspectorOpen,
   arbitrationPulseNonce,
+  paused = false,
   breakdownStage,
   onSelectRoom,
   onKonProduced,
@@ -330,6 +333,7 @@ export function ComplexScene({
     selectedRoomId,
     inspectorOpen,
     arbitrationPulseNonce,
+    paused,
     breakdownStage,
     onSelectRoom,
     onKonProduced,
@@ -343,6 +347,7 @@ export function ComplexScene({
     selectedRoomId,
     inspectorOpen,
     arbitrationPulseNonce,
+    paused,
     breakdownStage,
     onSelectRoom,
     onKonProduced,
@@ -1662,6 +1667,10 @@ export function ComplexScene({
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
+      if (propsRef.current.paused) {
+        renderer.render(scene, camera);
+        return;
+      }
       elapsed += dt;
 
       const currState = propsRef.current.state;
