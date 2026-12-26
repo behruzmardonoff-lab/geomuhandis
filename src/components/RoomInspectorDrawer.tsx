@@ -17,6 +17,7 @@ import {
   getFurnaceWorkerUpgradeCost,
   getGeologistHireCost,
   getGeologistUpgradeCost,
+  getGeologistXpThreshold,
   getKonWorkerUpgradeCost,
   getLabWorkerUpgradeCost,
   getMarkingUpgradeCost,
@@ -35,6 +36,7 @@ import {
   getShelfUpgradeCost,
   getTruckUpgradeCost,
   getWorkerUpgradeCost,
+  isOmborFull,
   MAX_ANALYZER_SLOTS,
   MAX_CRUSHER_SLOTS,
   MAX_FURNACE_SLOTS,
@@ -46,7 +48,19 @@ import {
   MAX_VISIBLE_WORKERS,
   MINE_CONFIGS,
 } from '../game/state';
+import {
+  evaluateUnlockConditions,
+  getNextAnalyzerSlotTargetId,
+  getNextCrusherSlotTargetId,
+  getNextFurnaceSlotTargetId,
+  getNextPulverizerSlotTargetId,
+  getNextRackSlotTargetId,
+  getNextRigSlotTargetId,
+  getNextSawSlotTargetId,
+  type UnlockEvaluation,
+} from '../game/unlockRules';
 import type { AssayReport, ComplexRoomId, GameState, MineType, StageId } from '../game/types';
+import { UnlockChecklist } from './UnlockChecklist';
 
 interface RoomInspectorDrawerProps {
   open: boolean;
@@ -100,6 +114,7 @@ interface StationCardSpec {
   cost: number | null;
   canAct: boolean;
   highlight?: boolean;
+  unlockEval?: UnlockEvaluation | null;
   onTrigger: () => void;
 }
 
@@ -301,9 +316,12 @@ export function RoomInspectorDrawer({
   if (roomId === 'kon_1' || roomId === 'kon_mis' || roomId === 'kon_temir') {
     const targetMine: MineType = roomMine ?? 'oltin';
     const slotsForMine = state.mineRigSlots?.[targetMine] ?? state.rigSlots;
+    const drillLvlForMine = state.mineRigLevels?.[targetMine] ?? state.rigLevel;
     const rigSlotCost = getRigSlotCost(slotsForMine);
     const rigSlotsAtMax = slotsForMine >= MAX_RIG_SLOTS;
-    const rigLevelCost = getRigLevelUpgradeCost(state.rigLevel);
+    const rigNextTarget = !rigSlotsAtMax ? getNextRigSlotTargetId(slotsForMine) : null;
+    const rigSlotEval = rigNextTarget ? evaluateUnlockConditions(state, rigNextTarget) : null;
+    const rigLevelCost = getRigLevelUpgradeCost(drillLvlForMine);
     const markCost = getMarkingUpgradeCost(state.markingLevel);
     const isThisMineActive = state.activeMine === targetMine;
 
@@ -318,7 +336,7 @@ export function RoomInspectorDrawer({
       {
         id: 'rig_level',
         name: 'Burg‘u',
-        badge: tierTag(state.rigLevel),
+        badge: tierTag(drillLvlForMine),
         subLabel: 'Kern qazish',
         icon: 'rig',
         actionLabel: `Burg‘u daraja oshirish (${formatMoney(rigLevelCost)})`,
@@ -329,15 +347,22 @@ export function RoomInspectorDrawer({
       {
         id: 'rig_slot',
         name: 'Burg‘u +',
-        badge: `${slotsForMine}/${MAX_RIG_SLOTS} ta`,
+        badge: rigSlotsAtMax
+          ? `${slotsForMine}/${MAX_RIG_SLOTS}`
+          : rigSlotEval?.allMet
+            ? `${slotsForMine}/${MAX_RIG_SLOTS}`
+            : `🔒 ${slotsForMine}/${MAX_RIG_SLOTS}`,
         subLabel: rigSlotsAtMax ? 'Barcha slot faol' : 'Qo‘shimcha burg‘u',
         icon: 'bay',
         actionLabel: rigSlotsAtMax
           ? 'Maksimal burg‘u o‘rnatilgan'
-          : `Yangi burg‘u qo‘shish (${formatMoney(rigSlotCost)})`,
+          : rigSlotEval?.allMet
+            ? `Ochish (${formatMoney(rigSlotCost)})`
+            : 'Shartlar bajarilmagan',
         cost: rigSlotsAtMax ? null : rigSlotCost,
-        canAct: !rigSlotsAtMax && state.cash >= rigSlotCost,
-        highlight: !rigSlotsAtMax && state.cash >= rigSlotCost,
+        canAct: !rigSlotsAtMax && Boolean(rigSlotEval?.allMet),
+        highlight: !rigSlotsAtMax && Boolean(rigSlotEval?.allMet),
+        unlockEval: rigSlotEval,
         onTrigger: onBuyRigSlot,
       },
       {
@@ -381,6 +406,8 @@ export function RoomInspectorDrawer({
     const sawCost = getSawUpgradeCost(state.upgrades.saw);
     const sawSlotCost = getSawSlotCost(state.sawSlots);
     const sawAtMax = state.sawSlots >= MAX_SAW_SLOTS;
+    const sawNextTarget = !sawAtMax ? getNextSawSlotTargetId(state.sawSlots) : null;
+    const sawSlotEval = sawNextTarget ? evaluateUnlockConditions(state, sawNextTarget) : null;
     const ovenCost = getOvenUpgradeCost(state.upgrades.oven);
 
     cards = [
@@ -398,15 +425,22 @@ export function RoomInspectorDrawer({
       {
         id: 'saw_slot',
         name: 'Arra +',
-        badge: `${state.sawSlots}/${MAX_SAW_SLOTS} ta`,
+        badge: sawAtMax
+          ? `${state.sawSlots}/${MAX_SAW_SLOTS}`
+          : sawSlotEval?.allMet
+            ? `${state.sawSlots}/${MAX_SAW_SLOTS}`
+            : `🔒 ${state.sawSlots}/${MAX_SAW_SLOTS}`,
         subLabel: sawAtMax ? 'Barcha slot faol' : 'Qo‘shimcha arra',
         icon: 'bay',
         actionLabel: sawAtMax
           ? 'Maksimal arra o‘rnatilgan'
-          : `Yangi arra qo‘shish (${formatMoney(sawSlotCost)})`,
+          : sawSlotEval?.allMet
+            ? `Ochish (${formatMoney(sawSlotCost)})`
+            : 'Shartlar bajarilmagan',
         cost: sawAtMax ? null : sawSlotCost,
-        canAct: !sawAtMax && state.cash >= sawSlotCost,
-        highlight: !sawAtMax && state.cash >= sawSlotCost,
+        canAct: !sawAtMax && Boolean(sawSlotEval?.allMet),
+        highlight: !sawAtMax && Boolean(sawSlotEval?.allMet),
+        unlockEval: sawSlotEval,
         onTrigger: onBuySawSlot,
       },
       {
@@ -431,6 +465,8 @@ export function RoomInspectorDrawer({
 
     const rackSlotCost = getRackSlotCost(state.rackSlots);
     const rackAtMax = state.rackSlots >= MAX_RACK_SLOTS;
+    const rackNextTarget = !rackAtMax ? getNextRackSlotTargetId(state.rackSlots) : null;
+    const rackSlotEval = rackNextTarget ? evaluateUnlockConditions(state, rackNextTarget) : null;
     const shelfCost = getShelfUpgradeCost(state.shelfLevel);
     const truckCost = getTruckUpgradeCost(state.truckCount);
     const totalCap = getShelfCapacity(state.shelfLevel, state.rackSlots);
@@ -439,22 +475,29 @@ export function RoomInspectorDrawer({
       {
         id: 'rack_slot',
         name: 'Stelaj +',
-        badge: `${state.rackSlots}/${MAX_RACK_SLOTS}`,
-        subLabel: rackAtMax ? 'To‘liq' : '2 bo‘lma',
+        badge: rackAtMax
+          ? `${state.rackSlots}/${MAX_RACK_SLOTS}`
+          : rackSlotEval?.allMet
+            ? `${state.rackSlots}/${MAX_RACK_SLOTS}`
+            : `🔒 ${state.rackSlots}/${MAX_RACK_SLOTS}`,
+        subLabel: rackAtMax ? 'To‘liq' : '+14 sig‘im',
         icon: 'bay',
         actionLabel: rackAtMax
           ? 'Barcha stelajlar o‘rnatilgan'
-          : `Stelaj + qo‘shish (${formatMoney(rackSlotCost)})`,
+          : rackSlotEval?.allMet
+            ? `Ochish (${formatMoney(rackSlotCost)})`
+            : 'Shartlar bajarilmagan',
         cost: rackAtMax ? null : rackSlotCost,
-        canAct: !rackAtMax && state.cash >= rackSlotCost,
-        highlight: !rackAtMax && state.cash >= rackSlotCost,
+        canAct: !rackAtMax && Boolean(rackSlotEval?.allMet),
+        highlight: !rackAtMax && Boolean(rackSlotEval?.allMet),
+        unlockEval: rackSlotEval,
         onTrigger: onBuyRackSlot,
       },
       {
         id: 'shelf',
         name: 'Javonlar',
         badge: tierTag(state.shelfLevel),
-        subLabel: `Sig‘im ${totalCap}`,
+        subLabel: `Sig‘im ${state.coresStored}/${totalCap}`,
         icon: 'shelf',
         actionLabel: `Javon daraja oshirish (${formatMoney(shelfCost)})`,
         cost: shelfCost,
@@ -465,7 +508,7 @@ export function RoomInspectorDrawer({
         id: 'arbitraj',
         name: 'Arbitraj',
         badge: state.arbitrationPending ? 'Tayyor!' : `${Math.ceil(state.arbitrationCooldown)}s`,
-        subLabel: 'Qayta tahlil',
+        subLabel: 'Obro‘ + XP',
         icon: 'arbitraj',
         actionLabel: state.arbitrationPending
           ? '⚖ Arbitraj tekshiruvini boshlash'
@@ -502,9 +545,14 @@ export function RoomInspectorDrawer({
     const crusherCost = getCrusherUpgradeCost(state.upgrades.crusher);
     const crusherSlotCost = getCrusherSlotCost(state.crusherSlots);
     const crusherAtMax = state.crusherSlots >= MAX_CRUSHER_SLOTS;
+    const crusherNextTarget = !crusherAtMax ? getNextCrusherSlotTargetId(state.crusherSlots) : null;
+    const crusherSlotEval = crusherNextTarget ? evaluateUnlockConditions(state, crusherNextTarget) : null;
+
     const pulvCost = getPulverizerUpgradeCost(state.upgrades.pulverizer);
     const pulvSlotCost = getPulverizerSlotCost(state.pulverizerSlots);
     const pulvAtMax = state.pulverizerSlots >= MAX_PULVERIZER_SLOTS;
+    const pulvNextTarget = !pulvAtMax ? getNextPulverizerSlotTargetId(state.pulverizerSlots) : null;
+    const pulvSlotEval = pulvNextTarget ? evaluateUnlockConditions(state, pulvNextTarget) : null;
 
     cards = [
       {
@@ -521,15 +569,22 @@ export function RoomInspectorDrawer({
       {
         id: 'crusher_slot',
         name: 'Mayd. +',
-        badge: `${state.crusherSlots}/${MAX_CRUSHER_SLOTS}`,
+        badge: crusherAtMax
+          ? `${state.crusherSlots}/${MAX_CRUSHER_SLOTS}`
+          : crusherSlotEval?.allMet
+            ? `${state.crusherSlots}/${MAX_CRUSHER_SLOTS}`
+            : `🔒 ${state.crusherSlots}/${MAX_CRUSHER_SLOTS}`,
         subLabel: crusherAtMax ? 'To‘liq' : 'Chap slot',
         icon: 'bay',
         actionLabel: crusherAtMax
           ? 'Chap maydalagichlar to‘liq'
-          : `Yangi 2–3 mm maydalagich (${formatMoney(crusherSlotCost)})`,
+          : crusherSlotEval?.allMet
+            ? `Ochish (${formatMoney(crusherSlotCost)})`
+            : 'Shartlar bajarilmagan',
         cost: crusherAtMax ? null : crusherSlotCost,
-        canAct: !crusherAtMax && state.cash >= crusherSlotCost,
-        highlight: !crusherAtMax && state.cash >= crusherSlotCost,
+        canAct: !crusherAtMax && Boolean(crusherSlotEval?.allMet),
+        highlight: !crusherAtMax && Boolean(crusherSlotEval?.allMet),
+        unlockEval: crusherSlotEval,
         onTrigger: onBuyCrusherSlot,
       },
       {
@@ -546,23 +601,32 @@ export function RoomInspectorDrawer({
       {
         id: 'pulverizer_slot',
         name: 'Kukun. +',
-        badge: `${state.pulverizerSlots}/${MAX_PULVERIZER_SLOTS}`,
+        badge: pulvAtMax
+          ? `${state.pulverizerSlots}/${MAX_PULVERIZER_SLOTS}`
+          : pulvSlotEval?.allMet
+            ? `${state.pulverizerSlots}/${MAX_PULVERIZER_SLOTS}`
+            : `🔒 ${state.pulverizerSlots}/${MAX_PULVERIZER_SLOTS}`,
         subLabel: pulvAtMax ? 'To‘liq' : 'O‘ng slot',
         icon: 'bay',
         actionLabel: pulvAtMax
           ? 'O‘ng kukunlagichlar to‘liq'
-          : `Yangi 0.074 mm kukunlagich (${formatMoney(pulvSlotCost)})`,
+          : pulvSlotEval?.allMet
+            ? `Ochish (${formatMoney(pulvSlotCost)})`
+            : 'Shartlar bajarilmagan',
         cost: pulvAtMax ? null : pulvSlotCost,
-        canAct: !pulvAtMax && state.cash >= pulvSlotCost,
-        highlight: !pulvAtMax && state.cash >= pulvSlotCost,
+        canAct: !pulvAtMax && Boolean(pulvSlotEval?.allMet),
+        highlight: !pulvAtMax && Boolean(pulvSlotEval?.allMet),
+        unlockEval: pulvSlotEval,
         onTrigger: onBuyPulverizerSlot,
       },
     ];
   } else if (roomId === 'geologlar_xonasi') {
+    const geologUnlocked = state.unlockedBays.includes('geologlar_xonasi');
     const expectedAcc = getExpectedQaqcAccuracy(
       state.qaqcLevel,
       state.geologistCount,
-      state.geologistLevel
+      state.geologistLevel,
+      geologUnlocked
     );
     const penaltyRedPct = getErrorPenaltyReductionPct(state.geologistCount, state.geologistLevel);
     const geoHireCost = getGeologistHireCost(state.geologistCount);
@@ -584,7 +648,7 @@ export function RoomInspectorDrawer({
         id: 'geolog_hire',
         name: 'Geolog +',
         badge: `${state.geologistCount}/${MAX_GEOLOGISTS}`,
-        subLabel: `Jarima −${penaltyRedPct}%`,
+        subLabel: `+${state.geologistCount * 15}% XP tezlik`,
         icon: 'mark',
         actionLabel: geoAtMax
           ? 'Maksimal geolog yollangan'
@@ -596,11 +660,11 @@ export function RoomInspectorDrawer({
       },
       {
         id: 'geolog_lvl',
-        name: 'Geologiya',
-        badge: tierTag(state.geologistLevel),
-        subLabel: `Aniqlik ${expectedAcc}%`,
+        name: 'Trening',
+        badge: `G${state.geologistLevel}`,
+        subLabel: `XP +40% · ${expectedAcc}%`,
         icon: 'mine',
-        actionLabel: `Geolog darajasi (${formatMoney(geoLvlCost)})`,
+        actionLabel: `Geolog malaka oshirish (${formatMoney(geoLvlCost)})`,
         cost: geoLvlCost,
         canAct: state.cash >= geoLvlCost,
         onTrigger: onUpgradeGeologist,
@@ -630,6 +694,8 @@ export function RoomInspectorDrawer({
     const furnaceCost = getFurnaceUpgradeCost(state.furnaceLevel);
     const furnaceSlotCost = getFurnaceSlotCost(state.furnaceSlots);
     const furnaceAtMax = state.furnaceSlots >= MAX_FURNACE_SLOTS;
+    const furnaceNextTarget = !furnaceAtMax ? getNextFurnaceSlotTargetId(state.furnaceSlots) : null;
+    const furnaceSlotEval = furnaceNextTarget ? evaluateUnlockConditions(state, furnaceNextTarget) : null;
     const qaqcCost = getQaqcUpgradeCost(state.qaqcLevel);
 
     cards = [
@@ -647,15 +713,22 @@ export function RoomInspectorDrawer({
       {
         id: 'furnace_slot',
         name: 'Pech +',
-        badge: `${state.furnaceSlots}/${MAX_FURNACE_SLOTS} ta`,
+        badge: furnaceAtMax
+          ? `${state.furnaceSlots}/${MAX_FURNACE_SLOTS}`
+          : furnaceSlotEval?.allMet
+            ? `${state.furnaceSlots}/${MAX_FURNACE_SLOTS}`
+            : `🔒 ${state.furnaceSlots}/${MAX_FURNACE_SLOTS}`,
         subLabel: furnaceAtMax ? 'Barcha slot faol' : 'Qo‘shimcha pech',
         icon: 'bay',
         actionLabel: furnaceAtMax
           ? 'Maksimal pech o‘rnatilgan'
-          : `Yangi pech qo‘shish (${formatMoney(furnaceSlotCost)})`,
+          : furnaceSlotEval?.allMet
+            ? `Ochish (${formatMoney(furnaceSlotCost)})`
+            : 'Shartlar bajarilmagan',
         cost: furnaceAtMax ? null : furnaceSlotCost,
-        canAct: !furnaceAtMax && state.cash >= furnaceSlotCost,
-        highlight: !furnaceAtMax && state.cash >= furnaceSlotCost,
+        canAct: !furnaceAtMax && Boolean(furnaceSlotEval?.allMet),
+        highlight: !furnaceAtMax && Boolean(furnaceSlotEval?.allMet),
+        unlockEval: furnaceSlotEval,
         onTrigger: onBuyFurnaceSlot,
       },
       {
@@ -671,12 +744,16 @@ export function RoomInspectorDrawer({
       },
     ];
   } else if (roomId === 'lab_tahlil' || roomId === 'lab_1' || roomId === 'lab_2') {
+    const geologUnlocked = state.unlockedBays.includes('geologlar_xonasi');
     const expectedAcc = getExpectedQaqcAccuracy(
       state.qaqcLevel,
       state.geologistCount,
-      state.geologistLevel
+      state.geologistLevel,
+      geologUnlocked
     );
-    const penaltyRedPct = getErrorPenaltyReductionPct(state.geologistCount, state.geologistLevel);
+    const penaltyRedPct = geologUnlocked
+      ? getErrorPenaltyReductionPct(state.geologistCount, state.geologistLevel)
+      : 10;
 
     staffRole = 'Kimyogar olimlar';
     staffCount = state.upgrades.labWorkers;
@@ -691,6 +768,8 @@ export function RoomInspectorDrawer({
     const analyzerCost = getAnalyzerUpgradeCost(state.analyzerLevel);
     const analyzerSlotCost = getAnalyzerSlotCost(state.analyzerSlots);
     const analyzerAtMax = state.analyzerSlots >= MAX_ANALYZER_SLOTS;
+    const analyzerNextTarget = !analyzerAtMax ? getNextAnalyzerSlotTargetId(state.analyzerSlots) : null;
+    const analyzerSlotEval = analyzerNextTarget ? evaluateUnlockConditions(state, analyzerNextTarget) : null;
 
     cards = [
       {
@@ -707,15 +786,22 @@ export function RoomInspectorDrawer({
       {
         id: 'analyzer_slot',
         name: 'Tahlil +',
-        badge: `${state.analyzerSlots}/${MAX_ANALYZER_SLOTS} ta`,
+        badge: analyzerAtMax
+          ? `${state.analyzerSlots}/${MAX_ANALYZER_SLOTS}`
+          : analyzerSlotEval?.allMet
+            ? `${state.analyzerSlots}/${MAX_ANALYZER_SLOTS}`
+            : `🔒 ${state.analyzerSlots}/${MAX_ANALYZER_SLOTS}`,
         subLabel: analyzerAtMax ? 'Barcha slot faol' : 'Qo‘shimcha apparat',
         icon: 'bay',
         actionLabel: analyzerAtMax
           ? 'Maksimal spektrometr o‘rnatilgan'
-          : `Yangi spektrometr (${formatMoney(analyzerSlotCost)})`,
+          : analyzerSlotEval?.allMet
+            ? `Ochish (${formatMoney(analyzerSlotCost)})`
+            : 'Shartlar bajarilmagan',
         cost: analyzerAtMax ? null : analyzerSlotCost,
-        canAct: !analyzerAtMax && state.cash >= analyzerSlotCost,
-        highlight: !analyzerAtMax && state.cash >= analyzerSlotCost,
+        canAct: !analyzerAtMax && Boolean(analyzerSlotEval?.allMet),
+        highlight: !analyzerAtMax && Boolean(analyzerSlotEval?.allMet),
+        unlockEval: analyzerSlotEval,
         onTrigger: onBuyAnalyzerSlot,
       },
       {
@@ -789,6 +875,9 @@ export function RoomInspectorDrawer({
   const staffAtMax = staffCount >= staffMax;
   const canHireStaff = !staffAtMax && state.cash >= staffHireCost;
   const effBarWidth = Math.min(100, Math.round((staffCount / staffMax) * 100));
+  const omborFull = isOmborFull(state);
+  const xpThreshold = getGeologistXpThreshold(state.geologistLevel);
+  const isLockedChecklistCard = Boolean(activeCard?.unlockEval && !activeCard.unlockEval.allMet);
 
   return (
     <section
@@ -848,8 +937,20 @@ export function RoomInspectorDrawer({
           </div>
         </div>
 
+        {/* Compact Secondary Resource Strip */}
+        <div className="font-mono-num mt-1.5 flex items-center justify-between gap-1 rounded-xl border border-amber-300/20 bg-black/30 px-2.5 py-1 text-[9.5px] font-bold">
+          <span className={omborFull ? 'text-orange-300' : 'text-amber-100/85'}>
+            📦 {state.coresStored}/{state.omborCapacity}
+            {omborFull ? ' · Ombor to‘la' : ''}
+          </span>
+          <span className="text-sky-200">
+            G{state.geologistLevel} ({state.geologistXp}/{xpThreshold})
+          </span>
+          <span className="text-amber-300">★ {state.reputation}</span>
+        </div>
+
         {/* Assigned Staff Strip */}
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-300/25 bg-black/35 px-2.5 py-1.5">
+        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-amber-300/25 bg-black/35 px-2.5 py-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {/* Low-poly hardhat worker avatar */}
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-300/50 bg-gradient-to-b from-amber-500/25 to-blue-900/45">
@@ -899,6 +1000,7 @@ export function RoomInspectorDrawer({
         <div className={`mt-2 grid ${cards.length >= 4 ? 'grid-cols-4 gap-1.5' : 'grid-cols-3 gap-2'}`}>
           {cards.map((card, idx) => {
             const isSelected = idx === safeIdx;
+            const isSlotLocked = Boolean(card.unlockEval && !card.unlockEval.allMet);
             return (
               <button
                 key={card.id}
@@ -910,16 +1012,20 @@ export function RoomInspectorDrawer({
                 } text-center transition ${
                   isSelected
                     ? 'border-amber-300 bg-gradient-to-b from-amber-500/30 to-amber-900/40 shadow-[0_0_12px_rgba(245,184,46,0.3)]'
-                    : 'border-amber-300/25 bg-black/30 hover:border-amber-300/55 hover:bg-amber-500/10'
+                    : isSlotLocked
+                      ? 'border-amber-200/15 bg-black/40 opacity-85 hover:border-amber-300/40'
+                      : 'border-amber-300/25 bg-black/30 hover:border-amber-300/55 hover:bg-amber-500/10'
                 }`}
               >
                 <span
                   className={`font-mono-num rounded-full px-1.5 py-0.2 text-[9px] font-extrabold ${
                     card.highlight
                       ? 'bg-emerald-500/85 text-white'
-                      : isSelected
-                        ? 'bg-amber-400/30 text-amber-200'
-                        : 'bg-white/10 text-amber-100/75'
+                      : isSlotLocked
+                        ? 'bg-amber-950/70 text-amber-200/65'
+                        : isSelected
+                          ? 'bg-amber-400/30 text-amber-200'
+                          : 'bg-white/10 text-amber-100/75'
                   }`}
                 >
                   {card.badge}
@@ -942,6 +1048,17 @@ export function RoomInspectorDrawer({
           })}
         </div>
 
+        {/* Interconnected Unlock Checklist for Selected Slot Card */}
+        {activeCard?.unlockEval && (
+          <div className="mt-2">
+            <UnlockChecklist
+              evaluation={activeCard.unlockEval}
+              title={`${activeCard.name} — ochish shartlari`}
+              compact
+            />
+          </div>
+        )}
+
         {/* Dedicated Selected Station Upgrade + Optional Mini-Game Row */}
         {activeCard && (
           <div className="mt-2 flex items-center gap-2">
@@ -950,10 +1067,12 @@ export function RoomInspectorDrawer({
               type="button"
               disabled={!activeCard.canAct}
               onClick={activeCard.onTrigger}
-              className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[11px] font-extrabold transition disabled:cursor-not-allowed disabled:opacity-45 ${
-                activeCard.highlight
-                  ? 'hud-btn-arbitration text-amber-50'
-                  : 'hud-btn-boost-active text-amber-50'
+              className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[11px] font-extrabold transition ${
+                isLockedChecklistCard
+                  ? 'cursor-not-allowed border border-amber-200/20 bg-black/40 text-amber-200/50'
+                  : activeCard.highlight
+                    ? 'hud-btn-arbitration text-amber-50 shadow-[0_0_14px_rgba(245,184,46,0.42)] disabled:cursor-not-allowed disabled:opacity-45'
+                    : 'hud-btn-boost-active text-amber-50 disabled:cursor-not-allowed disabled:opacity-45'
               }`}
             >
               <span className="truncate">{activeCard.actionLabel}</span>

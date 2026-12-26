@@ -1,15 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { UnlockChecklist } from '../components/UnlockChecklist';
 import { SHIFT_DURATION_SECONDS } from '../game/economy';
 import { createDayNightRig } from './builders/juice';
 import {
   formatMoney,
   getRigSlotCost,
+  isOmborFull,
   MAX_RIG_SLOTS,
   MINE_CONFIGS,
 } from '../game/state';
-import type { ExplorationState, MineType } from '../game/types';
+import { evaluateUnlockConditions, getNextRigSlotTargetId } from '../game/unlockRules';
+import type { ExplorationSectorId, ExplorationState, GameState, MineType } from '../game/types';
 import {
   applyUpgradeVisualTier,
   createDashedZoneGroup,
@@ -17,6 +20,7 @@ import {
 } from './builders/shared';
 
 export interface KonSceneProps {
+  state: GameState;
   rigSlots: number;
   rigLevel: number;
   markingLevel: number;
@@ -33,6 +37,8 @@ export interface KonSceneProps {
   explorationState: ExplorationState;
   onSelectMine: (mine: MineType) => void;
   onBuyRigSlot: () => void;
+  onDirectBuyMine: (mine: MineType) => void;
+  onStartSurvey: (sectorId: ExplorationSectorId) => void;
   onOpenRazvedkaForMine: (mine: MineType) => void;
   onCoreBoxTagged: (screenX: number, screenY: number) => void;
   onDrillPulse?: () => void;
@@ -926,6 +932,7 @@ function createQuarryHaulTruck(
 }
 
 export function KonScene({
+  state,
   rigSlots,
   rigLevel,
   markingLevel,
@@ -941,6 +948,8 @@ export function KonScene({
   explorationState,
   onSelectMine,
   onBuyRigSlot,
+  onDirectBuyMine,
+  onStartSurvey,
   onOpenRazvedkaForMine,
   onCoreBoxTagged,
   onDrillPulse,
@@ -948,8 +957,11 @@ export function KonScene({
   const containerRef = useRef<HTMLDivElement>(null);
   const drillLabelRef = useRef<HTMLDivElement>(null);
   const markLabelRef = useRef<HTMLDivElement>(null);
+  const [unlockPanelMine, setUnlockPanelMine] = useState<'mis' | 'temir' | null>(null);
+  const [rigSlotHintOpen, setRigSlotHintOpen] = useState(false);
 
   const propsRef = useRef({
+    state,
     rigSlots,
     rigLevel,
     markingLevel,
@@ -968,8 +980,10 @@ export function KonScene({
     onOpenRazvedkaForMine,
     onCoreBoxTagged,
     onDrillPulse,
+    openRigSlotHint: () => setRigSlotHintOpen(true),
   });
   propsRef.current = {
+    state,
     rigSlots,
     rigLevel,
     markingLevel,
@@ -988,6 +1002,7 @@ export function KonScene({
     onOpenRazvedkaForMine,
     onCoreBoxTagged,
     onDrillPulse,
+    openRigSlotHint: () => setRigSlotHintOpen(true),
   };
 
   useEffect(() => {
@@ -2439,13 +2454,14 @@ export function KonScene({
       if (entry.kind === 'rigSlot' && typeof entry.index === 'number') {
         const activeSlots = Math.max(1, Math.min(MAX_RIG_SLOTS, propsRef.current.rigSlots));
         if (entry.index >= activeSlots) {
-          // Tapped empty yellow-dashed slot → buy next rig slot if affordable!
-          const nextCost = getRigSlotCost(activeSlots);
-          if (propsRef.current.cash >= nextCost && activeSlots < MAX_RIG_SLOTS) {
+          // Tapped empty yellow-dashed slot → buy next rig slot only if all unlock conditions met!
+          const nextTarget = getNextRigSlotTargetId(activeSlots);
+          const rigEval = nextTarget ? evaluateUnlockConditions(propsRef.current.state, nextTarget) : null;
+          if (rigEval?.allMet && activeSlots < MAX_RIG_SLOTS) {
             propsRef.current.onBuyRigSlot();
           } else {
-            // Subtle shake/bounce hint on empty pad
             triggerBounce(rigUnits[entry.index].emptyPadGroup, 0.14, 0.28);
+            propsRef.current.openRigSlotHint();
           }
         } else {
           // Tapped an active rig → playful tactile bounce + dust puff!
@@ -2502,6 +2518,7 @@ export function KonScene({
       dayNight.update(dt, (propsRef.current.shiftElapsed ?? 0) / SHIFT_DURATION_SECONDS, biomeSunTint);
 
       const {
+        state: currState,
         rigSlots: currRigSlots,
         rigLevel: currRigLevel,
         markingLevel: mLvl,
@@ -2509,14 +2526,14 @@ export function KonScene({
         truckCount: tCount,
         boostActive: boosted,
         rawCoreQueue: rawQ,
-        cash: currCash,
         activeMine: currMine,
         unlockedMines: currUnlocked,
         explorationState: currExp,
       } = propsRef.current;
 
       const activeSlots = Math.max(1, Math.min(MAX_RIG_SLOTS, currRigSlots));
-      const globalMult = boosted ? 2.0 : 1.0;
+      const omborThrottle = isOmborFull(currState) ? 0.3 : 1.0;
+      const globalMult = (boosted ? 2.0 : 1.0) * omborThrottle;
 
       // Detect upgrades/expansions and fire juicy bounce + spark bursts
       if (currRigSlots > prevRigSlots) {
@@ -2603,13 +2620,17 @@ export function KonScene({
         if (!unlocked) {
           const cfg = MINE_CONFIGS[th.mine];
           const isDiscovered =
-            currExp.status === 'discovered' && currExp.targetMine === th.mine;
+            (th.mine === 'mis' && currState.discoveredMines.mis) ||
+            (th.mine === 'temir' && currState.discoveredMines.temir);
           const isSurveyingThis =
             currExp.status === 'surveying' &&
             ((currExp.sectorId === 'shimol' && th.mine === 'mis') ||
               (currExp.sectorId === 'tog' && th.mine === 'temir'));
-          const affordable = currCash >= cfg.directBuyCost;
-          const highlight = isDiscovered || affordable;
+          const mineEval =
+            th.mine === 'mis'
+              ? evaluateUnlockConditions(currState, 'mine_mis')
+              : evaluateUnlockConditions(currState, 'mine_temir');
+          const highlight = mineEval.allMet || isDiscovered;
           const subText = isDiscovered
             ? 'TOPILDI! LITSENZIYA'
             : isSurveyingThis
@@ -2637,7 +2658,9 @@ export function KonScene({
       // Update 4 Drill Rig Slots (visibility, empty price decals, visual tiers, dual-mast, plunging rods)
       const nextSlotCost = getRigSlotCost(activeSlots);
       const slotCostText = formatMoney(nextSlotCost);
-      const slotAffordable = activeSlots < MAX_RIG_SLOTS && currCash >= nextSlotCost;
+      const nextRigTarget = activeSlots < MAX_RIG_SLOTS ? getNextRigSlotTargetId(activeSlots) : null;
+      const slotAffordable =
+        nextRigTarget !== null && evaluateUnlockConditions(currState, nextRigTarget).allMet;
       const drillSpeed =
         (1.0 + Math.max(0, activeSlots - 1) * 0.14 + Math.max(0, currRigLevel - 1) * 0.15) *
         globalMult;
@@ -3088,10 +3111,33 @@ export function KonScene({
     };
   }, []);
 
+  const activeRigTarget = rigSlots < MAX_RIG_SLOTS ? getNextRigSlotTargetId(rigSlots) : null;
+  const activeRigEval = activeRigTarget ? evaluateUnlockConditions(state, activeRigTarget) : null;
+
+  const panelMineEval =
+    unlockPanelMine === 'mis'
+      ? evaluateUnlockConditions(state, 'mine_mis')
+      : unlockPanelMine === 'temir'
+        ? evaluateUnlockConditions(state, 'mine_temir')
+        : null;
+  const panelRazvedkaEval =
+    unlockPanelMine === 'mis'
+      ? evaluateUnlockConditions(state, 'razvedka_mis')
+      : unlockPanelMine === 'temir'
+        ? evaluateUnlockConditions(state, 'razvedka_temir')
+        : null;
+  const panelMineDiscovered =
+    unlockPanelMine === 'mis'
+      ? state.discoveredMines.mis
+      : unlockPanelMine === 'temir'
+        ? state.discoveredMines.temir
+        : false;
+  const panelSectorId: ExplorationSectorId = unlockPanelMine === 'temir' ? 'tog' : 'shimol';
+
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-hidden touch-none">
       {/* Compact Mine Selector Pill (Oltin / Mis / Temir) cleanly below RoomSwitcher */}
-      <div className="pointer-events-none fixed inset-x-0 top-[104px] z-20 flex justify-center px-2 sm:top-[116px]">
+      <div className="pointer-events-none fixed inset-x-0 top-[122px] z-20 flex justify-center px-2 sm:top-[136px]">
         <div
           id="kon-mine-selector"
           className="hud-glass pointer-events-auto inline-flex items-center gap-1 rounded-full p-1"
@@ -3100,21 +3146,31 @@ export function KonScene({
             const cfg = MINE_CONFIGS[mineId];
             const unlocked = unlockedMines.includes(mineId);
             const active = activeMine === mineId;
-            const canDirectBuy = !unlocked && cash >= cfg.directBuyCost;
+            const mineUnlockEval =
+              !unlocked && mineId !== 'oltin'
+                ? evaluateUnlockConditions(state, mineId === 'mis' ? 'mine_mis' : 'mine_temir')
+                : null;
+            const canUnlockNow = Boolean(mineUnlockEval?.allMet);
             return (
               <button
                 key={mineId}
                 id={`mine-btn-${mineId}`}
                 type="button"
-                onClick={() =>
-                  unlocked ? onSelectMine(mineId) : onOpenRazvedkaForMine(mineId)
-                }
+                onClick={() => {
+                  if (unlocked) {
+                    setUnlockPanelMine(null);
+                    onSelectMine(mineId);
+                  } else if (mineId === 'mis' || mineId === 'temir') {
+                    setRigSlotHintOpen(false);
+                    setUnlockPanelMine(mineId);
+                  }
+                }}
                 className={`flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-bold transition sm:px-3 sm:py-1 sm:text-xs ${
                   active
                     ? 'border border-amber-300/85 bg-amber-500/35 text-amber-50 shadow-sm'
                     : unlocked
                       ? 'border border-transparent text-amber-100/80 hover:bg-amber-400/15'
-                      : canDirectBuy
+                      : canUnlockNow
                         ? 'border border-emerald-300/60 bg-emerald-700/35 text-emerald-100'
                         : 'border border-transparent text-amber-100/55 hover:bg-amber-400/10'
                 }`}
@@ -3134,6 +3190,160 @@ export function KonScene({
           })}
         </div>
       </div>
+
+      {/* Sleek Dark-Amber Kon Unlock Panel (Mis / Temir multi-condition checklist) */}
+      {unlockPanelMine && panelMineEval && panelRazvedkaEval && !unlockedMines.includes(unlockPanelMine) && (
+        <div
+          id="kon-mine-unlock-panel-backdrop"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 px-3 py-4 backdrop-blur-xs"
+          onClick={() => setUnlockPanelMine(null)}
+        >
+          <div
+            id="kon-mine-unlock-panel"
+            className="hud-glass max-h-[85dvh] w-full max-w-sm overflow-y-auto rounded-2xl p-4 text-amber-50 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2.5 flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[10px] font-bold tracking-wider text-amber-300/80 uppercase">
+                  Yangi kon ochish
+                </span>
+                <h3 className="text-base font-extrabold text-amber-50">
+                  {MINE_CONFIGS[unlockPanelMine].label} koni (×
+                  {MINE_CONFIGS[unlockPanelMine].payoutMult.toFixed(2)})
+                </h3>
+                <p className="text-[10.5px] text-amber-200/75">
+                  {MINE_CONFIGS[unlockPanelMine].oreLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Yopish"
+                onClick={() => setUnlockPanelMine(null)}
+                className="hud-btn flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold text-amber-200"
+              >
+                ✕
+              </button>
+            </div>
+
+            {!panelMineDiscovered && (
+              <div className="mb-2.5 space-y-2">
+                <UnlockChecklist
+                  evaluation={panelRazvedkaEval}
+                  title={`1-qadam · ${MINE_CONFIGS[unlockPanelMine].label} razvedkasi`}
+                  compact
+                />
+                <button
+                  id={`btn-kon-start-razvedka-${unlockPanelMine}`}
+                  type="button"
+                  disabled={
+                    !panelRazvedkaEval.allMet || explorationState.status === 'surveying'
+                  }
+                  onClick={() => {
+                    onStartSurvey(panelSectorId);
+                    setUnlockPanelMine(null);
+                    onOpenRazvedkaForMine(unlockPanelMine);
+                  }}
+                  className={`flex h-9 w-full items-center justify-center rounded-xl text-xs font-extrabold transition ${
+                    panelRazvedkaEval.allMet && explorationState.status !== 'surveying'
+                      ? 'hud-btn-arbitration text-amber-50 shadow-[0_0_14px_rgba(245,184,46,0.45)]'
+                      : 'cursor-not-allowed border border-amber-200/20 bg-black/40 text-amber-200/50'
+                  }`}
+                >
+                  {explorationState.status === 'surveying'
+                    ? `Qidiruv ketmoqda (${Math.ceil(explorationState.remainingSeconds)}s)`
+                    : panelRazvedkaEval.allMet
+                      ? `🧭 Razvedka boshlash (${formatMoney(panelRazvedkaEval.cost)})`
+                      : 'Shartlar bajarilmagan'}
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <UnlockChecklist
+                evaluation={panelMineEval}
+                title={`2-qadam · ${MINE_CONFIGS[unlockPanelMine].label} konini ochish`}
+                compact
+              />
+              <button
+                id={`btn-kon-unlock-mine-${unlockPanelMine}`}
+                type="button"
+                disabled={!panelMineEval.allMet}
+                onClick={() => {
+                  onDirectBuyMine(unlockPanelMine);
+                  setUnlockPanelMine(null);
+                }}
+                className={`flex h-10 w-full items-center justify-center rounded-xl text-xs font-extrabold transition ${
+                  panelMineEval.allMet
+                    ? 'hud-btn-arbitration text-amber-50 shadow-[0_0_16px_rgba(245,184,46,0.45)]'
+                    : 'cursor-not-allowed border border-amber-200/20 bg-black/40 text-amber-200/50'
+                }`}
+              >
+                {panelMineEval.allMet
+                  ? `🔓 Ochish (${formatMoney(panelMineEval.cost)})`
+                  : 'Shartlar bajarilmagan'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const m = unlockPanelMine;
+                  setUnlockPanelMine(null);
+                  onOpenRazvedkaForMine(m);
+                }}
+                className="hud-btn flex h-8 w-full items-center justify-center rounded-xl text-[11px] font-bold text-sky-200"
+              >
+                🧭 Razvedka oynasini ochish
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sleek Rig Slot Unlock Checklist Hint when tapping a locked empty rig pad */}
+      {rigSlotHintOpen && activeRigEval && (
+        <div
+          id="kon-rig-slot-modal"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-3 backdrop-blur-xs"
+          onClick={() => setRigSlotHintOpen(false)}
+        >
+          <div
+            className="hud-glass w-full max-w-xs space-y-2.5 rounded-2xl p-3.5 text-amber-50 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-extrabold text-amber-100">
+                Burg‘u + ({rigSlots}/{MAX_RIG_SLOTS})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRigSlotHintOpen(false)}
+                className="hud-btn flex h-6 w-6 items-center justify-center rounded-lg text-xs font-bold text-amber-200"
+              >
+                ✕
+              </button>
+            </div>
+            <UnlockChecklist evaluation={activeRigEval} compact />
+            <button
+              type="button"
+              disabled={!activeRigEval.allMet}
+              onClick={() => {
+                onBuyRigSlot();
+                setRigSlotHintOpen(false);
+              }}
+              className={`flex h-9 w-full items-center justify-center rounded-xl text-xs font-extrabold transition ${
+                activeRigEval.allMet
+                  ? 'hud-btn-arbitration text-amber-50 shadow-[0_0_14px_rgba(245,184,46,0.45)]'
+                  : 'cursor-not-allowed border border-amber-200/20 bg-black/40 text-amber-200/50'
+              }`}
+            >
+              {activeRigEval.allMet
+                ? `🔓 Ochish (${formatMoney(activeRigEval.cost)})`
+                : 'Shartlar bajarilmagan'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Minimal Crisp Stage Badges (zero cluttered banners over locked Razvedka terraces!) */}
       <div

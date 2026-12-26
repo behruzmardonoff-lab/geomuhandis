@@ -32,9 +32,9 @@ export const LOCKED_BAY_CATALOG: Record<string, LockedBayInfo> = {
     title: 'Kon #2 (Mis)',
     shortLabel: 'Kon #2 (Mis)',
     cost: MINE_CONFIGS.mis.directBuyCost,
-    benefitTitle: '+35% ruda qiymati va 2-chi kon oqimi',
+    benefitTitle: '×2.15 (+115%) ruda qiymati va 2-chi kon oqimi',
     description:
-      'Mis porfiri qatlamini ishga tushiradi. Qo‘shimcha burg‘ulash maydoni ochilib, barcha tahlil daromadlari oshadi.',
+      'Mis porfiri qatlamini ishga tushiradi. Razvedka orqali topilgach, barcha tahlil daromadlari keskin oshadi.',
     supportsRazvedka: true,
   },
   kon_temir: {
@@ -43,9 +43,9 @@ export const LOCKED_BAY_CATALOG: Record<string, LockedBayInfo> = {
     title: 'Kon #3 (Temir)',
     shortLabel: 'Kon #3 (Temir)',
     cost: MINE_CONFIGS.temir.directBuyCost,
-    benefitTitle: '+75% ruda qiymati va yuqori quvvatli kon',
+    benefitTitle: '×4.20 (+320%) ruda qiymati va yirik kon quvvati',
     description:
-      'Boy temir magnetit konini majmuaga ulaydi va eksport shartnomalari daromadini keskin oshiradi.',
+      'Boy temir magnetit konini majmuaga ulaydi va yuqori bosqichli eksport daromadini ochadi.',
     supportsRazvedka: true,
   },
   razvedka_ofisi: {
@@ -53,7 +53,7 @@ export const LOCKED_BAY_CATALOG: Record<string, LockedBayInfo> = {
     bayId: 'razvedka_ofisi',
     title: 'Razvedka ofisi',
     shortLabel: 'Razvedka ofisi',
-    cost: 650,
+    cost: 4500,
     benefitTitle: 'Qidiruv tezligi +30% va yangi konlar xaritasi',
     description:
       'Geofizik seysmik stansiya va xarita bo‘limi. Yangi konlarni tezroq va yuqori aniqlikda kashf etadi.',
@@ -64,17 +64,17 @@ export const LOCKED_BAY_CATALOG: Record<string, LockedBayInfo> = {
     bayId: 'kesish_2',
     title: 'Kesish #2',
     shortLabel: 'Kesish #2',
-    cost: 1100,
+    cost: 4800,
     benefitTitle: 'Kesish va 105°C quritish quvvati ×1.8',
     description:
-      'Qo‘shimcha olmosli arra va ikkinchi 105°C sanoat pechini ishga tushirib, kern oqimini ikki barobarga yaqin tezlatadi.',
+      'Qo‘shimcha olmosli arra va ikkinchi 105°C sanoat pechini ishga tushirib, kern oqimini tezlatadi.',
   },
   ombor_ext: {
     roomId: 'ombor_ext',
     bayId: 'ombor_ext',
     title: 'Ombor kengaytma',
     shortLabel: 'Ombor kengaytma',
-    cost: 950,
+    cost: 3800,
     benefitTitle: '+32 arxiv sig‘imi va Arbitraj mukofoti +35%',
     description:
       'Qo‘shimcha kobalt va eman javonlar majmuasi. Ko‘proq 1/2 kern hamda dublikat saqlab, arbitraj to‘lovlarini oshiradi.',
@@ -84,18 +84,28 @@ export const LOCKED_BAY_CATALOG: Record<string, LockedBayInfo> = {
     bayId: 'maydalash_2',
     title: 'Maydalash #2',
     shortLabel: 'Maydalash #2',
-    cost: 1350,
+    cost: 6500,
     benefitTitle: '2–3 mm va 0.074 mm kukunlash quvvati ×1.8',
     description:
       'Ikkinchi jag‘li maydalagich, bo‘lgich va halqali tegirmon liniyasini ulab, Laboratoriyani uzluksiz kukun bilan ta’minlaydi.',
+  },
+  geologlar_xonasi: {
+    roomId: 'geologlar_xonasi',
+    bayId: 'geologlar_xonasi',
+    title: 'Geologlar xonasi',
+    shortLabel: 'Geologlar xonasi',
+    cost: 8000,
+    benefitTitle: 'Geolog XP tezlashuvi, QA/QC +4% aniqlik va Mis razvedkasi kaliti',
+    description:
+      'Bosh geologlar shtabi. Laboratoriya aniqligini oshiradi, xato jarimalarini kamaytiradi va Mis koni razvedkasini ochishga yo‘l beradi.',
   },
   tamir_ustaxonasi: {
     roomId: 'tamir_ustaxonasi',
     bayId: 'tamir_ustaxonasi',
     title: 'Ta’mir ustaxonasi',
     shortLabel: 'Ta’mir ustaxonasi',
-    cost: 850,
-    benefitTitle: '+1 Ta’mirlovchi usta va 2× tezkor avto-ta’mir',
+    cost: 6000,
+    benefitTitle: '+1 Ta’mirlovchi usta, 2× avto-ta’mir va −25% texnik xarajat',
     description:
       'Mexanika va ehtiyot qismlar sexi. Darhol bitta malakali ustani ishga oladi va texnik xizmat xarajatini 25% kamaytiradi.',
   },
@@ -104,7 +114,7 @@ export const LOCKED_BAY_CATALOG: Record<string, LockedBayInfo> = {
     bayId: 'lab_2',
     title: 'Lab #2',
     shortLabel: 'Lab #2',
-    cost: 1650,
+    cost: 12000,
     benefitTitle: 'QA/QC va Kimyoviy tahlil daromadi ×1.85',
     description:
       'Yuqori aniqlikdagi ikkinchi spektrometr va QA/QC stansiyasi. Sertifikatlangan Au/Cu/Fe tahlillar oqimini keskin ko‘paytiradi.',
@@ -117,7 +127,6 @@ export function isComplexRoomUnlocked(state: GameState, roomId: ComplexRoomId): 
     case 'kesish_1':
     case 'ombor_1':
     case 'maydalash_1':
-    case 'geologlar_xonasi':
     case 'lab_eritish':
     case 'lab_tahlil':
     case 'lab_1':
@@ -130,6 +139,7 @@ export function isComplexRoomUnlocked(state: GameState, roomId: ComplexRoomId): 
     case 'kesish_2':
     case 'ombor_ext':
     case 'maydalash_2':
+    case 'geologlar_xonasi':
     case 'tamir_ustaxonasi':
     case 'lab_2':
       return state.unlockedBays.includes(roomId);

@@ -48,10 +48,10 @@ export function EventOverlays({
         <div
           className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3 ${
             activeStage === 'majmua'
-              ? 'top-[96px] sm:top-[108px]'
+              ? 'top-[120px] sm:top-[132px]'
               : activeStage === 'kon'
-                ? 'top-[142px] sm:top-[156px]'
-                : 'top-[104px] sm:top-[116px]'
+                ? 'top-[162px] sm:top-[176px]'
+                : 'top-[126px] sm:top-[138px]'
           }`}
         >
           {activeEvent.kind === 'breakdown' ? (
@@ -110,10 +110,10 @@ export function EventOverlays({
         <div
           className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3 ${
             activeStage === 'majmua'
-              ? 'top-[96px] sm:top-[108px]'
+              ? 'top-[120px] sm:top-[132px]'
               : activeStage === 'kon'
-                ? 'top-[142px] sm:top-[156px]'
-                : 'top-[104px] sm:top-[116px]'
+                ? 'top-[162px] sm:top-[176px]'
+                : 'top-[126px] sm:top-[138px]'
           }`}
         >
           <button

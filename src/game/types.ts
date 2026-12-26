@@ -15,6 +15,7 @@ export type ExpandableBayId =
   | 'ombor_ext'
   | 'lab_2'
   | 'tamir_ustaxonasi'
+  | 'geologlar_xonasi'
   | 'razvedka_ofisi';
 
 export type ComplexRoomId =
@@ -148,6 +149,8 @@ export interface GameState {
   totalEarned: number;
   rawCoreQueue: number;
   halfCoresStored: number;
+  coresStored: number;
+  omborCapacity: number;
   driedCount: number;
   driedQueue: number;
   duplicateCount: number;
@@ -160,11 +163,13 @@ export interface GameState {
   analyzerLevel: number;
   furnaceLevel: number;
   geologistCount: number;
+  geologistXp: number;
   geologistLevel: number;
   rigCount: number;
   rigLevel: number;
   rigSlots: number;
   mineRigSlots: Record<MineType, number>;
+  mineRigLevels: Record<MineType, number>;
   markingLevel: number;
   truckCount: number;
   mechanicCount: number;
@@ -177,12 +182,17 @@ export interface GameState {
   pendingLogistics: number;
   activeMine: MineType;
   unlockedMines: MineType[];
+  discoveredMines: { mis: boolean; temir: boolean };
   unlockedBays: ExpandableBayId[];
   richGoldBonus: number;
   explorationState: ExplorationState;
   arbitrationPending: boolean;
   arbitrationCooldown: number;
   arbitrationCompletedCount: number;
+  totalCoresProcessed: number;
+  totalSamplesAnalyzed: number;
+  totalArbitrajPassed: number;
+  breakdownsSeen: number;
   rawCoresDelivered: number;
   upgrades: UpgradeLevels;
   boostRemaining: number; // seconds remaining for 2x Tezlik boost

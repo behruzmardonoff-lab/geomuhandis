@@ -1,12 +1,14 @@
 import { EXPLORATION_SECTORS, formatMoney, MINE_CONFIGS } from '../game/state';
-import type { ExplorationSectorId, ExplorationState, MineType } from '../game/types';
+import {
+  evaluateUnlockConditions,
+  getSectorUnlockTargetId,
+} from '../game/unlockRules';
+import type { ExplorationSectorId, GameState, MineType } from '../game/types';
+import { UnlockChecklist } from './UnlockChecklist';
 
 interface RazvedkaModalProps {
   open: boolean;
-  cash: number;
-  unlockedMines: MineType[];
-  richGoldBonus: number;
-  exploration: ExplorationState;
+  state: GameState;
   highlightedMine?: MineType | null;
   onClose: () => void;
   onStartSurvey: (sectorId: ExplorationSectorId) => void;
@@ -18,10 +20,7 @@ interface RazvedkaModalProps {
 
 export function RazvedkaModal({
   open,
-  cash,
-  unlockedMines,
-  richGoldBonus,
-  exploration,
+  state,
   highlightedMine = null,
   onClose,
   onStartSurvey,
@@ -31,6 +30,8 @@ export function RazvedkaModal({
   onDirectBuyMine,
 }: RazvedkaModalProps) {
   if (!open) return null;
+
+  const { cash, unlockedMines, richGoldBonus, explorationState: exploration } = state;
 
   const progressPct =
     exploration.durationSeconds > 0
@@ -53,9 +54,9 @@ export function RazvedkaModal({
 
   const discoveredSubtitle =
     exploration.outcome === 'mis'
-      ? 'Litsenziya olinsa, Mis koni ochiladi (+35% bazaviy daromad).'
+      ? 'Litsenziya olinsa, Mis koni ochiladi (×2.15 ruda qiymati).'
       : exploration.outcome === 'temir'
-        ? 'Litsenziya olinsa, Temir koni ochiladi (+75% bazaviy daromad).'
+        ? 'Litsenziya olinsa, Temir koni ochiladi (×4.20 ruda qiymati).'
         : 'Barcha tahlil daromadlariga doimiy +25% boy ruda bonusi qo‘shiladi.';
 
   const targetLockedMine =
@@ -63,15 +64,33 @@ export function RazvedkaModal({
       ? highlightedMine
       : null;
 
+  const discoveredMineEval =
+    exploration.outcome === 'mis'
+      ? evaluateUnlockConditions(state, 'mine_mis')
+      : exploration.outcome === 'temir'
+        ? evaluateUnlockConditions(state, 'mine_temir')
+        : null;
+
+  const canClaimDiscovered = discoveredMineEval
+    ? discoveredMineEval.allMet
+    : cash >= exploration.licenseCost;
+
+  const targetMineEval =
+    targetLockedMine === 'mis'
+      ? evaluateUnlockConditions(state, 'mine_mis')
+      : targetLockedMine === 'temir'
+        ? evaluateUnlockConditions(state, 'mine_temir')
+        : null;
+
   return (
     <div
       id="razvedka-modal-backdrop"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 px-3 backdrop-blur-xs"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 px-3 py-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
         id="razvedka-modal"
-        className="hud-glass w-full max-w-sm rounded-2xl p-4 text-amber-50 shadow-2xl"
+        className="hud-glass max-h-[88dvh] w-full max-w-sm overflow-y-auto rounded-2xl p-4 text-amber-50 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -95,10 +114,12 @@ export function RazvedkaModal({
           </button>
         </div>
 
-        {/* Unlocked Mines Strip */}
+        {/* Unlocked / Discovered Mines Strip */}
         <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[10px]">
           {(['oltin', 'mis', 'temir'] as MineType[]).map((m) => {
             const unlocked = unlockedMines.includes(m);
+            const discovered =
+              m === 'oltin' ? true : m === 'mis' ? state.discoveredMines.mis : state.discoveredMines.temir;
             const cfg = MINE_CONFIGS[m];
             const isTarget = targetLockedMine === m;
             return (
@@ -107,12 +128,14 @@ export function RazvedkaModal({
                 className={`rounded-full px-2 py-0.5 font-bold ${
                   unlocked
                     ? 'border border-emerald-300/60 bg-emerald-600/30 text-emerald-100'
-                    : isTarget
-                      ? 'border border-amber-300/80 bg-amber-500/25 text-amber-100'
-                      : 'border border-amber-200/20 bg-black/30 text-amber-100/45'
+                    : discovered
+                      ? 'border border-amber-300/70 bg-amber-600/25 text-amber-100'
+                      : isTarget
+                        ? 'border border-amber-300/80 bg-amber-500/25 text-amber-100'
+                        : 'border border-amber-200/20 bg-black/30 text-amber-100/45'
                 }`}
               >
-                {cfg.label} {unlocked ? '✓' : '🔒'}
+                {cfg.label} {unlocked ? '✓' : discovered ? '★ Topildi' : '🔒'}
               </span>
             );
           })}
@@ -123,26 +146,44 @@ export function RazvedkaModal({
           )}
         </div>
 
-        {/* Optional Fast Direct License Card when tapping a locked Mis/Temir terrace */}
-        {targetLockedMine && onDirectBuyMine && exploration.status !== 'discovered' && (
-          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-300/45 bg-amber-950/35 px-3 py-2">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-extrabold text-amber-100">
-                {MINE_CONFIGS[targetLockedMine].label} koni · Tezkor litsenziya
-              </p>
-              <p className="truncate text-[10px] text-amber-200/75">
-                {MINE_CONFIGS[targetLockedMine].oreLabel} (×
-                {MINE_CONFIGS[targetLockedMine].payoutMult.toFixed(2)})
-              </p>
+        {/* Locked Mine License Card with Full Checklist */}
+        {targetLockedMine && targetMineEval && onDirectBuyMine && exploration.status !== 'discovered' && (
+          <div className="mb-3 space-y-2 rounded-xl border border-amber-300/40 bg-amber-950/35 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-extrabold text-amber-100">
+                  {MINE_CONFIGS[targetLockedMine].label} koni litsenziyasi
+                </p>
+                <p className="truncate text-[10px] text-amber-200/75">
+                  {MINE_CONFIGS[targetLockedMine].oreLabel} (×
+                  {MINE_CONFIGS[targetLockedMine].payoutMult.toFixed(2)})
+                </p>
+              </div>
+              <span className="font-mono-num shrink-0 text-xs font-extrabold text-amber-300">
+                {formatMoney(targetMineEval.cost)}
+              </span>
             </div>
+
+            <UnlockChecklist
+              evaluation={targetMineEval}
+              title={`${MINE_CONFIGS[targetLockedMine].label} konini ochish`}
+              compact
+            />
+
             <button
               id={`btn-direct-buy-${targetLockedMine}`}
               type="button"
-              disabled={cash < MINE_CONFIGS[targetLockedMine].directBuyCost}
+              disabled={!targetMineEval.allMet}
               onClick={() => onDirectBuyMine(targetLockedMine)}
-              className="hud-btn-arbitration font-mono-num shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-amber-50 disabled:opacity-45"
+              className={`flex h-9 w-full items-center justify-center rounded-xl text-xs font-extrabold transition ${
+                targetMineEval.allMet
+                  ? 'hud-btn-arbitration text-amber-50 shadow-[0_0_14px_rgba(245,184,46,0.45)]'
+                  : 'cursor-not-allowed border border-amber-200/20 bg-black/40 text-amber-200/50'
+              }`}
             >
-              {formatMoney(MINE_CONFIGS[targetLockedMine].directBuyCost)}
+              {targetMineEval.allMet
+                ? `🔓 Ochish (${formatMoney(targetMineEval.cost)})`
+                : 'Shartlar bajarilmagan'}
             </button>
           </div>
         )}
@@ -172,20 +213,33 @@ export function RazvedkaModal({
             </button>
           </div>
         ) : exploration.status === 'discovered' ? (
-          <div className="space-y-3 rounded-xl border border-emerald-300/50 bg-emerald-950/45 p-3">
+          <div className="space-y-2.5 rounded-xl border border-emerald-300/50 bg-emerald-950/40 p-3">
             <div>
               <p className="text-xs font-extrabold text-emerald-200">{discoveredTitle}</p>
               <p className="mt-0.5 text-[11px] text-amber-100/80">{discoveredSubtitle}</p>
             </div>
+            {discoveredMineEval && (
+              <UnlockChecklist
+                evaluation={discoveredMineEval}
+                title="Kon litsenziyasi shartlari"
+                compact
+              />
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button
                 id="btn-claim-license"
                 type="button"
                 onClick={onClaimLicense}
-                disabled={cash < exploration.licenseCost}
-                className="hud-btn-arbitration rounded-xl py-2 text-xs font-extrabold text-amber-50 disabled:opacity-45"
+                disabled={!canClaimDiscovered}
+                className={`rounded-xl py-2 text-xs font-extrabold transition ${
+                  canClaimDiscovered
+                    ? 'hud-btn-arbitration text-amber-50 shadow-[0_0_14px_rgba(245,184,46,0.45)]'
+                    : 'cursor-not-allowed border border-amber-200/20 bg-black/40 text-amber-200/50'
+                }`}
               >
-                Litsenziya · {formatMoney(exploration.licenseCost)}
+                {canClaimDiscovered
+                  ? `Ochish (${formatMoney(discoveredMineEval?.cost ?? exploration.licenseCost)})`
+                  : 'Shartlar bajarilmagan'}
               </button>
               <button
                 type="button"
@@ -201,7 +255,7 @@ export function RazvedkaModal({
             <div>
               <p className="text-xs font-bold text-orange-200">Bo‘sh jins aniqlandi</p>
               <p className="mt-0.5 text-[11px] text-amber-100/75">
-                Bu nuqtada sanoat ahamiyatiga ega ruda chiqmadi. Boshqa sektorda qayta sinab ko‘ring.
+                Bu nuqtada sanoat ahamiyatiga ega ruda chiqmadi (+14 XP). Boshqa sektorda qayta sinab ko‘ring.
               </p>
             </div>
             <button
@@ -213,34 +267,49 @@ export function RazvedkaModal({
             </button>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {EXPLORATION_SECTORS.map((sector) => {
-              const canAfford = cash >= sector.surveyCost;
+              const targetId = getSectorUnlockTargetId(sector.id);
+              const evalRes = evaluateUnlockConditions(state, targetId);
               const isHighlighted =
                 targetLockedMine !== null && sector.preferredTarget === targetLockedMine;
               return (
                 <div
                   key={sector.id}
-                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                  className={`space-y-2 rounded-xl border p-2.5 ${
                     isHighlighted
-                      ? 'border-emerald-300/65 bg-emerald-950/35'
+                      ? 'border-emerald-300/65 bg-emerald-950/30'
                       : 'border-amber-300/25 bg-black/30'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-amber-100">{sector.name}</p>
-                    <p className="truncate text-[10px] text-amber-200/70">
-                      {sector.subtitle} · {sector.durationSeconds}s
-                    </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-extrabold text-amber-100">{sector.name}</p>
+                      <p className="truncate text-[10px] text-amber-200/70">
+                        {sector.subtitle} · {sector.durationSeconds}s
+                      </p>
+                    </div>
+                    <span className="font-mono-num shrink-0 text-[11px] font-extrabold text-amber-300">
+                      {formatMoney(evalRes.cost)}
+                    </span>
                   </div>
+
+                  <UnlockChecklist evaluation={evalRes} title="Razvedka shartlari" compact />
+
                   <button
                     id={`btn-survey-${sector.id}`}
                     type="button"
-                    disabled={!canAfford}
+                    disabled={!evalRes.allMet}
                     onClick={() => onStartSurvey(sector.id)}
-                    className="hud-btn font-mono-num shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-amber-200"
+                    className={`flex h-9 w-full items-center justify-center rounded-xl text-xs font-extrabold transition ${
+                      evalRes.allMet
+                        ? 'hud-btn-arbitration text-amber-50 shadow-[0_0_14px_rgba(245,184,46,0.45)]'
+                        : 'cursor-not-allowed border border-amber-200/20 bg-black/40 text-amber-200/50'
+                    }`}
                   >
-                    {formatMoney(sector.surveyCost)}
+                    {evalRes.allMet
+                      ? `🧭 Razvedka boshlash (${formatMoney(evalRes.cost)})`
+                      : 'Shartlar bajarilmagan'}
                   </button>
                 </div>
               );

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { t, type Language } from '../game/i18n';
+import { formatMoney, getGeologistXpThreshold } from '../game/state';
+import type { GameState } from '../game/types';
 
 interface SoundControlsProps {
   lang: Language;
@@ -38,13 +40,27 @@ export function SoundControls({ lang, muted, volume, onToggleMute, onVolume }: S
 
 interface MenuModalProps extends SoundControlsProps {
   open: boolean;
+  state: GameState;
   onResume: () => void;
   onToTitle: () => void;
 }
 
-export function MenuModal({ open, lang, muted, volume, onToggleMute, onVolume, onResume, onToTitle }: MenuModalProps) {
+export function MenuModal({
+  open,
+  state,
+  lang,
+  muted,
+  volume,
+  onToggleMute,
+  onVolume,
+  onResume,
+  onToTitle,
+}: MenuModalProps) {
   const [soundOpen, setSoundOpen] = useState(false);
   if (!open) return null;
+
+  const xpThreshold = getGeologistXpThreshold(state.geologistLevel);
+  const omborFull = state.coresStored >= state.omborCapacity;
 
   return (
     <div
@@ -68,7 +84,50 @@ export function MenuModal({ open, lang, muted, volume, onToggleMute, onVolume, o
           {t(lang, 'paused')}
         </p>
 
-        <div className="mt-4 space-y-2.5">
+        {/* Secondary Resource & Progression Strip */}
+        <div className="mt-3 rounded-2xl border border-amber-300/25 bg-black/35 p-2.5 text-left">
+          <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+            <div className="rounded-xl border border-amber-300/20 bg-black/30 px-2.5 py-1.5">
+              <div className="text-[9px] font-bold text-amber-200/65 uppercase">Kassa</div>
+              <div className="font-mono-num font-extrabold text-amber-300">
+                {formatMoney(state.cash)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-amber-300/20 bg-black/30 px-2.5 py-1.5">
+              <div className="text-[9px] font-bold text-amber-200/65 uppercase">Ombor</div>
+              <div
+                className={`font-mono-num font-extrabold ${
+                  omborFull ? 'text-orange-300' : 'text-amber-100'
+                }`}
+              >
+                {state.coresStored}/{state.omborCapacity} {omborFull ? '· To‘la' : ''}
+              </div>
+            </div>
+            <div className="rounded-xl border border-sky-300/25 bg-black/30 px-2.5 py-1.5">
+              <div className="text-[9px] font-bold text-sky-200/70 uppercase">Geolog darajasi</div>
+              <div className="font-mono-num font-extrabold text-sky-200">
+                G{state.geologistLevel}{' '}
+                <span className="text-[9.5px] font-semibold text-sky-300/75">
+                  ({state.geologistXp}/{xpThreshold} XP)
+                </span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-amber-300/20 bg-black/30 px-2.5 py-1.5">
+              <div className="text-[9px] font-bold text-amber-200/65 uppercase">Obro‘</div>
+              <div className="font-mono-num font-extrabold text-amber-200">
+                ★ {state.reputation}
+              </div>
+            </div>
+          </div>
+
+          <div className="font-mono-num mt-2 flex items-center justify-between border-t border-amber-300/15 pt-1.5 text-[9.5px] font-semibold text-amber-200/75">
+            <span>Kern: {state.totalCoresProcessed}</span>
+            <span>Tahlil: {state.totalSamplesAnalyzed}</span>
+            <span>Arbitraj: {state.totalArbitrajPassed}</span>
+          </div>
+        </div>
+
+        <div className="mt-3.5 space-y-2.5">
           <button
             type="button"
             onClick={() => {

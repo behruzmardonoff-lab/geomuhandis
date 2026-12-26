@@ -40,6 +40,7 @@ interface BottomBarProps {
   analyzerLevel: number;
   labWorkerCount: number;
   rigSlots: number;
+  canBuyRigSlot?: boolean;
   rigLevel: number;
   markingLevel: number;
   konWorkerCount: number;
@@ -86,6 +87,7 @@ export function BottomBar({
   analyzerLevel,
   labWorkerCount,
   rigSlots,
+  canBuyRigSlot,
   rigLevel,
   markingLevel,
   konWorkerCount,
@@ -256,9 +258,9 @@ export function BottomBar({
               id="btn-buy-rig-slot"
               type="button"
               onClick={onBuyRigSlot}
-              disabled={isRigSlotsMax || cash < rigSlotCost}
+              disabled={isRigSlotsMax || !(canBuyRigSlot ?? cash >= rigSlotCost)}
               className={`flex flex-col items-center justify-center rounded-xl px-1 py-2 text-center transition sm:px-1.5 ${
-                !isRigSlotsMax && cash >= rigSlotCost
+                !isRigSlotsMax && (canBuyRigSlot ?? cash >= rigSlotCost)
                   ? 'hud-btn-arbitration text-amber-50'
                   : 'hud-btn text-amber-100'
               }`}
@@ -267,7 +269,9 @@ export function BottomBar({
                 <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-yellow-300" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M12 3v18M8 7h8M9 12h6M10 17h4" strokeLinecap="round" />
                 </svg>
-                <span className="truncate">Burg‘u +</span>
+                <span className="truncate">
+                  {!isRigSlotsMax && canBuyRigSlot === false ? '🔒 Burg‘u +' : 'Burg‘u +'}
+                </span>
               </div>
               <span className="font-mono-num mt-0.5 whitespace-nowrap text-[10px] font-semibold text-amber-200">
                 {isRigSlotsMax

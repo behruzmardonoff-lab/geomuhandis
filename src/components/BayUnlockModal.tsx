@@ -1,10 +1,12 @@
 import { LOCKED_BAY_CATALOG } from '../game/bays';
 import { formatMoney } from '../game/state';
-import type { ComplexRoomId } from '../game/types';
+import { evaluateUnlockConditions, getBayUnlockTargetId } from '../game/unlockRules';
+import type { ComplexRoomId, GameState } from '../game/types';
+import { UnlockChecklist } from './UnlockChecklist';
 
 interface BayUnlockModalProps {
   roomId: ComplexRoomId | null;
-  cash: number;
+  state: GameState;
   onConfirmUnlock: (roomId: ComplexRoomId) => void;
   onOpenRazvedka: () => void;
   onClose: () => void;
@@ -12,7 +14,7 @@ interface BayUnlockModalProps {
 
 export function BayUnlockModal({
   roomId,
-  cash,
+  state,
   onConfirmUnlock,
   onOpenRazvedka,
   onClose,
@@ -21,7 +23,10 @@ export function BayUnlockModal({
   const info = LOCKED_BAY_CATALOG[roomId];
   if (!info) return null;
 
-  const canAfford = cash >= info.cost;
+  const targetId = getBayUnlockTargetId(roomId);
+  const evaluation = targetId ? evaluateUnlockConditions(state, targetId) : null;
+  const cost = evaluation ? evaluation.cost : info.cost;
+  const canUnlock = evaluation ? evaluation.allMet : state.cash >= cost;
 
   return (
     <div
@@ -36,8 +41,14 @@ export function BayUnlockModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-300/60 bg-amber-500/20 text-lg shadow-inner">
-              🔒
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-lg shadow-inner ${
+                canUnlock
+                  ? 'border-amber-300/80 bg-amber-500/30'
+                  : 'border-amber-300/35 bg-black/40'
+              }`}
+            >
+              {canUnlock ? '🔓' : '🔒'}
             </div>
             <div>
               <span className="text-[10px] font-bold tracking-wider text-amber-300/80 uppercase">
@@ -70,32 +81,44 @@ export function BayUnlockModal({
         </div>
 
         {/* Description */}
-        <p className="mt-2.5 text-xs leading-relaxed text-amber-100/80">
+        <p className="mt-2 text-xs leading-relaxed text-amber-100/80">
           {info.description}
         </p>
 
-        {/* Price vs Current Cash */}
-        <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-300/25 bg-black/35 px-3 py-2 text-xs">
-          <span className="font-medium text-amber-200/75">Ochish qiymati:</span>
-          <span
-            className={`font-mono-num text-sm font-extrabold ${
-              canAfford ? 'text-amber-300' : 'text-red-300'
-            }`}
-          >
-            {formatMoney(info.cost)}
-          </span>
-        </div>
+        {/* Multi-Condition Unlock Checklist */}
+        {evaluation ? (
+          <div className="mt-2.5">
+            <UnlockChecklist evaluation={evaluation} />
+          </div>
+        ) : (
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-300/25 bg-black/35 px-3 py-2 text-xs">
+            <span className="font-medium text-amber-200/75">Ochish qiymati:</span>
+            <span
+              className={`font-mono-num text-sm font-extrabold ${
+                canUnlock ? 'text-amber-300' : 'text-red-300'
+              }`}
+            >
+              {formatMoney(cost)}
+            </span>
+          </div>
+        )}
 
         {/* Actions */}
-        <div className="mt-3.5 flex flex-col gap-2">
+        <div className="mt-3 flex flex-col gap-2">
           <button
             id="btn-confirm-unlock-bay"
             type="button"
-            disabled={!canAfford}
+            disabled={!canUnlock}
             onClick={() => onConfirmUnlock(roomId)}
-            className="hud-btn-boost-active flex h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold text-amber-50 transition disabled:cursor-not-allowed disabled:opacity-45"
+            className={`flex h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold transition ${
+              canUnlock
+                ? 'hud-btn-arbitration text-amber-50 shadow-[0_0_16px_rgba(245,184,46,0.45)]'
+                : 'cursor-not-allowed border border-amber-200/20 bg-black/40 text-amber-200/50'
+            }`}
           >
-            <span>🔓 Bo‘limni ochish ({formatMoney(info.cost)})</span>
+            <span>
+              {canUnlock ? `🔓 Ochish (${formatMoney(cost)})` : 'Shartlar bajarilmagan'}
+            </span>
           </button>
 
           {info.supportsRazvedka && (

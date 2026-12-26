@@ -34,23 +34,22 @@ import {
 } from './game/economy';
 import {
   ARBITRATION_COOLDOWN_SECONDS,
+  awardGeologistXp,
   BOOST_DURATION_SECONDS,
   createInitialExplorationState,
   EXPLORATION_SECTORS,
   formatMoney,
   generateAssayReport,
-  getAnalyzerSlotCost,
   getAnalyzerUpgradeCost,
   getArbitrationReward,
   getCoreBoxPayout,
   getCratePayout,
-  getCrusherSlotCost,
   getCrusherUpgradeCost,
-  getFurnaceSlotCost,
   getFurnaceUpgradeCost,
   getFurnaceWorkerUpgradeCost,
   getGeologistHireCost,
   getGeologistUpgradeCost,
+  getGeologistXpThreshold,
   getKonWorkerUpgradeCost,
   getLabWorkerUpgradeCost,
   getMarkingUpgradeCost,
@@ -58,19 +57,16 @@ import {
   getOmborWorkerUpgradeCost,
   getOvenUpgradeCost,
   getPouchPayout,
-  getPulverizerSlotCost,
   getPulverizerUpgradeCost,
   getQaqcUpgradeCost,
-  getRackSlotCost,
   getRigLevelUpgradeCost,
-  getRigSlotCost,
-  getSawSlotCost,
   getSawUpgradeCost,
   getShelfCapacity,
   getShelfUpgradeCost,
   getTruckUpgradeCost,
   getWorkerUpgradeCost,
   hasSavedProgress,
+  isOmborFull,
   loadGameState,
   MAX_ANALYZER_SLOTS,
   MAX_CRUSHER_SLOTS,
@@ -86,6 +82,18 @@ import {
   resolveExplorationSurvey,
   saveGameState,
 } from './game/state';
+import {
+  evaluateUnlockConditions,
+  getBayUnlockTargetId,
+  getNextAnalyzerSlotTargetId,
+  getNextCrusherSlotTargetId,
+  getNextFurnaceSlotTargetId,
+  getNextPulverizerSlotTargetId,
+  getNextRackSlotTargetId,
+  getNextRigSlotTargetId,
+  getNextSawSlotTargetId,
+  getSectorUnlockTargetId,
+} from './game/unlockRules';
 import type {
   ActiveRandomEvent,
   AssayReport,
@@ -142,6 +150,7 @@ export function App() {
   const popupIdRef = useRef(1);
   const assayIdRef = useRef(1);
   const eventIdRef = useRef(1);
+  const omborFullPopupAtRef = useRef(0);
   const stateRef = useRef(state);
   stateRef.current = state;
   const eventRef = useRef(activeEvent);
@@ -168,6 +177,8 @@ export function App() {
     state.totalEarned,
     state.rawCoreQueue,
     state.halfCoresStored,
+    state.coresStored,
+    state.omborCapacity,
     state.driedCount,
     state.driedQueue,
     state.duplicateCount,
@@ -180,11 +191,13 @@ export function App() {
     state.analyzerLevel,
     state.furnaceLevel,
     state.geologistCount,
+    state.geologistXp,
     state.geologistLevel,
     state.rigCount,
     state.rigLevel,
     state.rigSlots,
     state.mineRigSlots,
+    state.mineRigLevels,
     state.markingLevel,
     state.truckCount,
     state.mechanicCount,
@@ -197,12 +210,17 @@ export function App() {
     state.pendingLogistics,
     state.activeMine,
     state.unlockedMines,
+    state.discoveredMines,
     state.unlockedBays,
     state.richGoldBonus,
     state.explorationState,
     state.arbitrationPending,
     state.arbitrationCooldown,
     state.arbitrationCompletedCount,
+    state.totalCoresProcessed,
+    state.totalSamplesAnalyzed,
+    state.totalArbitrajPassed,
+    state.breakdownsSeen,
     state.shiftDay,
     state.shiftElapsed,
     state.shiftRevenue,
@@ -299,7 +317,9 @@ export function App() {
       const ev = createRandomEvent(eventIdRef.current++, stateRef.current);
       geoAudio.playAlertBeep();
       setActiveEvent(ev);
-      if (ev.kind === 'arbitration_alert') {
+      if (ev.kind === 'breakdown') {
+        setState((prev) => ({ ...prev, breakdownsSeen: prev.breakdownsSeen + 1 }));
+      } else if (ev.kind === 'arbitration_alert') {
         setState((prev) => ({ ...prev, arbitrationPending: true, arbitrationCooldown: 0 }));
       }
     }, delayMs);
@@ -319,13 +339,28 @@ export function App() {
         if (nextRem <= 0) {
           const resolved = resolveExplorationSurvey(
             prev.explorationState.sectorId ?? 'shimol',
-            prev.unlockedMines
+            prev.unlockedMines,
+            prev.discoveredMines
           );
           if (resolved.outcome !== 'dry') {
             geoAudio.playDiscoveryFanfare();
           }
+          const xpRes = awardGeologistXp(
+            prev.geologistXp,
+            prev.geologistLevel,
+            resolved.outcome === 'dry' ? 14 : 30,
+            prev.geologistCount,
+            prev.unlockedBays.includes('geologlar_xonasi')
+          );
+          const nextDiscovered = {
+            mis: prev.discoveredMines.mis || resolved.outcome === 'mis',
+            temir: prev.discoveredMines.temir || resolved.outcome === 'temir',
+          };
           return {
             ...prev,
+            geologistXp: xpRes.geologistXp,
+            geologistLevel: xpRes.geologistLevel,
+            discoveredMines: nextDiscovered,
             explorationState: {
               ...prev.explorationState,
               status: resolved.outcome === 'dry' ? 'dry' : 'discovered',
@@ -630,7 +665,10 @@ export function App() {
       const info = LOCKED_BAY_CATALOG[roomId];
       if (!info) return;
       const curr = stateRef.current;
-      if (curr.cash < info.cost) return;
+      const targetId = getBayUnlockTargetId(roomId);
+      const evalRes = targetId ? evaluateUnlockConditions(curr, targetId) : null;
+      const cost = evalRes ? evalRes.cost : info.cost;
+      if (evalRes ? !evalRes.allMet : curr.cash < cost) return;
 
       geoAudio.playDiscoveryFanfare();
       pushPopup(
@@ -641,19 +679,22 @@ export function App() {
       );
 
       setState((prev) => {
-        if (prev.cash < info.cost) return prev;
+        const recheck = targetId ? evaluateUnlockConditions(prev, targetId) : null;
+        const finalCost = recheck ? recheck.cost : info.cost;
+        if (recheck ? !recheck.allMet : prev.cash < finalCost) return prev;
         if (info.mineId) {
           if (prev.unlockedMines.includes(info.mineId)) return prev;
           const nextSlots = prev.mineRigSlots?.[info.mineId] ?? 1;
+          const nextLvl = prev.mineRigLevels?.[info.mineId] ?? 1;
           return {
             ...prev,
-            cash: prev.cash - info.cost,
+            cash: prev.cash - finalCost,
             unlockedMines: [...prev.unlockedMines, info.mineId],
             activeMine: info.mineId,
             rigSlots: nextSlots,
+            rigLevel: nextLvl,
             rigCount: prev.rigCount + 1,
             rockHardness: MINE_CONFIGS[info.mineId].hardness,
-            reputation: prev.reputation + 6,
             contracts: updateContractProgress(prev.contracts, (c) =>
               c.kind === 'discover_mine' ? c.progress + 1 : c.progress
             ),
@@ -667,10 +708,9 @@ export function App() {
               : prev.mechanicCount;
           return {
             ...prev,
-            cash: prev.cash - info.cost,
+            cash: prev.cash - finalCost,
             unlockedBays: [...prev.unlockedBays, info.bayId],
             mechanicCount: bonusMechanic,
-            reputation: prev.reputation + 4,
           };
         }
         return prev;
@@ -831,8 +871,10 @@ export function App() {
     setState((prev) => {
       const currentSlots = prev.mineRigSlots?.[prev.activeMine] ?? prev.rigSlots;
       if (currentSlots >= MAX_RIG_SLOTS) return prev;
-      const cost = getRigSlotCost(currentSlots);
-      if (prev.cash < cost) return prev;
+      const targetId = getNextRigSlotTargetId(currentSlots);
+      if (!targetId) return prev;
+      const evalRes = evaluateUnlockConditions(prev, targetId);
+      if (!evalRes.allMet) return prev;
       geoAudio.playUpgrade();
       const nextSlots = currentSlots + 1;
       const nextMineRigSlots: Record<MineType, number> = {
@@ -843,7 +885,7 @@ export function App() {
       };
       return {
         ...prev,
-        cash: prev.cash - cost,
+        cash: prev.cash - evalRes.cost,
         rigSlots: nextSlots,
         mineRigSlots: nextMineRigSlots,
         rigCount: prev.rigCount + 1,
@@ -853,13 +895,22 @@ export function App() {
 
   const handleUpgradeRig = useCallback(() => {
     setState((prev) => {
-      const cost = getRigLevelUpgradeCost(prev.rigLevel);
+      const currLvl = prev.mineRigLevels?.[prev.activeMine] ?? prev.rigLevel;
+      const cost = getRigLevelUpgradeCost(currLvl);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
+      const nextLvl = currLvl + 1;
+      const nextMineRigLevels: Record<MineType, number> = {
+        oltin: prev.mineRigLevels?.oltin ?? prev.rigLevel,
+        mis: prev.mineRigLevels?.mis ?? 1,
+        temir: prev.mineRigLevels?.temir ?? 1,
+        [prev.activeMine]: nextLvl,
+      };
       return {
         ...prev,
         cash: prev.cash - cost,
-        rigLevel: prev.rigLevel + 1,
+        rigLevel: nextLvl,
+        mineRigLevels: nextMineRigLevels,
       };
     });
   }, []);
@@ -901,10 +952,12 @@ export function App() {
       if (!prev.unlockedMines.includes(mine)) return prev;
       geoAudio.playClick();
       const nextSlots = prev.mineRigSlots?.[mine] ?? 1;
+      const nextLvl = prev.mineRigLevels?.[mine] ?? 1;
       return {
         ...prev,
         activeMine: mine,
         rigSlots: nextSlots,
+        rigLevel: nextLvl,
         rockHardness: MINE_CONFIGS[mine].hardness,
       };
     });
@@ -917,22 +970,29 @@ export function App() {
   }, []);
 
   const handleDirectBuyMine = useCallback((mine: MineType) => {
+    if (mine === 'oltin') return;
+    const targetId = mine === 'mis' ? 'mine_mis' : 'mine_temir';
     const curr = stateRef.current;
+    if (curr.unlockedMines.includes(mine)) return;
+    const evalRes = evaluateUnlockConditions(curr, targetId);
+    if (!evalRes.allMet) return;
     const cfg = MINE_CONFIGS[mine];
-    if (curr.cash < cfg.directBuyCost || curr.unlockedMines.includes(mine)) return;
     geoAudio.playDiscoveryFanfare();
     setState((prev) => {
-      if (prev.cash < cfg.directBuyCost || prev.unlockedMines.includes(mine)) return prev;
+      if (prev.unlockedMines.includes(mine)) return prev;
+      const recheck = evaluateUnlockConditions(prev, targetId);
+      if (!recheck.allMet) return prev;
       const nextSlots = prev.mineRigSlots?.[mine] ?? 1;
+      const nextLvl = prev.mineRigLevels?.[mine] ?? 1;
       return {
         ...prev,
-        cash: prev.cash - cfg.directBuyCost,
+        cash: prev.cash - recheck.cost,
         unlockedMines: [...prev.unlockedMines, mine],
         activeMine: mine,
         rigSlots: nextSlots,
+        rigLevel: nextLvl,
         rigCount: prev.rigCount + 1,
         rockHardness: cfg.hardness,
-        reputation: prev.reputation + 6,
         contracts: updateContractProgress(prev.contracts, (c) =>
           c.kind === 'discover_mine' ? c.progress + 1 : c.progress
         ),
@@ -946,15 +1006,18 @@ export function App() {
   const handleStartSurvey = useCallback((sectorId: ExplorationSectorId) => {
     const sector = EXPLORATION_SECTORS.find((s) => s.id === sectorId);
     if (!sector) return;
+    const targetId = getSectorUnlockTargetId(sectorId);
     setState((prev) => {
-      if (prev.cash < sector.surveyCost || prev.explorationState.status === 'surveying') return prev;
+      if (prev.explorationState.status === 'surveying') return prev;
+      const evalRes = evaluateUnlockConditions(prev, targetId);
+      if (!evalRes.allMet) return prev;
       geoAudio.playClick();
       const duration = prev.unlockedBays.includes('razvedka_ofisi')
         ? Math.max(4, Math.round(sector.durationSeconds * 0.7))
         : sector.durationSeconds;
       return {
         ...prev,
-        cash: prev.cash - sector.surveyCost,
+        cash: prev.cash - evalRes.cost,
         explorationState: {
           ...prev.explorationState,
           status: 'surveying',
@@ -984,42 +1047,80 @@ export function App() {
   }, []);
 
   const handleClaimLicense = useCallback(() => {
+    let succeeded = false;
     setState((prev) => {
       const exp = prev.explorationState;
-      if (exp.status !== 'discovered' || prev.cash < exp.licenseCost) return prev;
+      if (exp.status !== 'discovered') return prev;
+
+      if (exp.outcome === 'mis' || exp.outcome === 'temir') {
+        const targetId = exp.outcome === 'mis' ? 'mine_mis' : 'mine_temir';
+        const evalRes = evaluateUnlockConditions(prev, targetId);
+        if (!evalRes.allMet) return prev;
+        succeeded = true;
+        geoAudio.playDiscoveryFanfare();
+        const mineId = exp.outcome;
+        const alreadyUnlocked = prev.unlockedMines.includes(mineId);
+        const nextUnlocked = alreadyUnlocked ? prev.unlockedMines : [...prev.unlockedMines, mineId];
+        const nextSlots = prev.mineRigSlots?.[mineId] ?? 1;
+        const nextLvl = prev.mineRigLevels?.[mineId] ?? 1;
+        const xpRes = awardGeologistXp(
+          prev.geologistXp,
+          prev.geologistLevel,
+          45,
+          prev.geologistCount,
+          prev.unlockedBays.includes('geologlar_xonasi')
+        );
+        return {
+          ...prev,
+          cash: prev.cash - evalRes.cost,
+          unlockedMines: nextUnlocked,
+          activeMine: mineId,
+          rigSlots: nextSlots,
+          rigLevel: nextLvl,
+          rigCount: !alreadyUnlocked ? prev.rigCount + 1 : prev.rigCount,
+          rockHardness: MINE_CONFIGS[mineId].hardness,
+          geologistXp: xpRes.geologistXp,
+          geologistLevel: xpRes.geologistLevel,
+          contracts: !alreadyUnlocked
+            ? updateContractProgress(prev.contracts, (c) =>
+                c.kind === 'discover_mine' ? c.progress + 1 : c.progress
+              )
+            : prev.contracts,
+          explorationState: {
+            ...createInitialExplorationState(),
+            completedCount: exp.completedCount + 1,
+          },
+        };
+      }
+
+      if (prev.cash < exp.licenseCost) return prev;
+      succeeded = true;
       geoAudio.playDiscoveryFanfare();
-      const nextUnlocked =
-        exp.targetMine && !prev.unlockedMines.includes(exp.targetMine)
-          ? [...prev.unlockedMines, exp.targetMine]
-          : prev.unlockedMines;
-      const unlockedNewMine = nextUnlocked.length > prev.unlockedMines.length;
-      const nextActiveMine = exp.targetMine ?? prev.activeMine;
-      const nextSlots = prev.mineRigSlots?.[nextActiveMine] ?? 1;
       const nextRichBonus =
         exp.outcome === 'rich_gold' ? Number((prev.richGoldBonus + 0.25).toFixed(2)) : prev.richGoldBonus;
+      const xpRes = awardGeologistXp(
+        prev.geologistXp,
+        prev.geologistLevel,
+        40,
+        prev.geologistCount,
+        prev.unlockedBays.includes('geologlar_xonasi')
+      );
       return {
         ...prev,
         cash: prev.cash - exp.licenseCost,
-        unlockedMines: nextUnlocked,
-        activeMine: nextActiveMine,
-        rigSlots: nextSlots,
-        rigCount: unlockedNewMine ? prev.rigCount + 1 : prev.rigCount,
-        rockHardness: MINE_CONFIGS[nextActiveMine].hardness,
         richGoldBonus: nextRichBonus,
-        reputation: prev.reputation + 8,
-        contracts: unlockedNewMine
-          ? updateContractProgress(prev.contracts, (c) =>
-              c.kind === 'discover_mine' ? c.progress + 1 : c.progress
-            )
-          : prev.contracts,
+        geologistXp: xpRes.geologistXp,
+        geologistLevel: xpRes.geologistLevel,
         explorationState: {
           ...createInitialExplorationState(),
           completedCount: exp.completedCount + 1,
         },
       };
     });
-    setRazvedkaOpen(false);
-    setRazvedkaTargetMine(null);
+    if (succeeded) {
+      setRazvedkaOpen(false);
+      setRazvedkaTargetMine(null);
+    }
   }, []);
 
   const handleResetSurvey = useCallback(() => {
@@ -1046,10 +1147,12 @@ export function App() {
   const handleBuySawSlot = useCallback(() => {
     setState((prev) => {
       if (prev.sawSlots >= MAX_SAW_SLOTS) return prev;
-      const cost = getSawSlotCost(prev.sawSlots);
-      if (prev.cash < cost) return prev;
+      const targetId = getNextSawSlotTargetId(prev.sawSlots);
+      if (!targetId) return prev;
+      const evalRes = evaluateUnlockConditions(prev, targetId);
+      if (!evalRes.allMet) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, sawSlots: prev.sawSlots + 1 };
+      return { ...prev, cash: prev.cash - evalRes.cost, sawSlots: prev.sawSlots + 1 };
     });
   }, []);
 
@@ -1092,10 +1195,12 @@ export function App() {
   const handleBuyCrusherSlot = useCallback(() => {
     setState((prev) => {
       if (prev.crusherSlots >= MAX_CRUSHER_SLOTS) return prev;
-      const cost = getCrusherSlotCost(prev.crusherSlots);
-      if (prev.cash < cost) return prev;
+      const targetId = getNextCrusherSlotTargetId(prev.crusherSlots);
+      if (!targetId) return prev;
+      const evalRes = evaluateUnlockConditions(prev, targetId);
+      if (!evalRes.allMet) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, crusherSlots: prev.crusherSlots + 1 };
+      return { ...prev, cash: prev.cash - evalRes.cost, crusherSlots: prev.crusherSlots + 1 };
     });
   }, []);
 
@@ -1115,10 +1220,12 @@ export function App() {
   const handleBuyPulverizerSlot = useCallback(() => {
     setState((prev) => {
       if (prev.pulverizerSlots >= MAX_PULVERIZER_SLOTS) return prev;
-      const cost = getPulverizerSlotCost(prev.pulverizerSlots);
-      if (prev.cash < cost) return prev;
+      const targetId = getNextPulverizerSlotTargetId(prev.pulverizerSlots);
+      if (!targetId) return prev;
+      const evalRes = evaluateUnlockConditions(prev, targetId);
+      if (!evalRes.allMet) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, pulverizerSlots: prev.pulverizerSlots + 1 };
+      return { ...prev, cash: prev.cash - evalRes.cost, pulverizerSlots: prev.pulverizerSlots + 1 };
     });
   }, []);
 
@@ -1141,17 +1248,31 @@ export function App() {
       const cost = getShelfUpgradeCost(prev.shelfLevel);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, shelfLevel: prev.shelfLevel + 1 };
+      const nextShelf = prev.shelfLevel + 1;
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        shelfLevel: nextShelf,
+        omborCapacity: getShelfCapacity(nextShelf, prev.rackSlots),
+      };
     });
   }, []);
 
   const handleBuyRackSlot = useCallback(() => {
     setState((prev) => {
       if (prev.rackSlots >= MAX_RACK_SLOTS) return prev;
-      const cost = getRackSlotCost(prev.rackSlots);
-      if (prev.cash < cost) return prev;
+      const targetId = getNextRackSlotTargetId(prev.rackSlots);
+      if (!targetId) return prev;
+      const evalRes = evaluateUnlockConditions(prev, targetId);
+      if (!evalRes.allMet) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, rackSlots: prev.rackSlots + 1 };
+      const nextRacks = prev.rackSlots + 1;
+      return {
+        ...prev,
+        cash: prev.cash - evalRes.cost,
+        rackSlots: nextRacks,
+        omborCapacity: getShelfCapacity(prev.shelfLevel, nextRacks),
+      };
     });
   }, []);
 
@@ -1186,27 +1307,41 @@ export function App() {
 
       const px = screenX ?? Math.round(window.innerWidth * 0.5);
       const py = screenY ?? Math.round(window.innerHeight * 0.44);
-      pushPopup(`+$${payout} · +${repGain}★`, px, py, 'arbitration');
+      pushPopup(`+$${payout} · +${repGain}★ · +35 XP`, px, py, 'arbitration');
 
-      setState((prev) => ({
-        ...prev,
-        cash: prev.cash + payout,
-        totalEarned: prev.totalEarned + payout,
-        shiftRevenue: prev.shiftRevenue + payout,
-        reputation: prev.reputation + repGain,
-        arbitrationPending: false,
-        arbitrationCooldown: ARBITRATION_COOLDOWN_SECONDS,
-        arbitrationCompletedCount: prev.arbitrationCompletedCount + 1,
-        contracts: updateContractProgress(prev.contracts, (c) =>
-          c.kind === 'pass_arbitration' ? c.progress + 1 : c.progress
-        ),
-      }));
+      setState((prev) => {
+        const xpRes = awardGeologistXp(
+          prev.geologistXp,
+          prev.geologistLevel,
+          35,
+          prev.geologistCount,
+          prev.unlockedBays.includes('geologlar_xonasi')
+        );
+        return {
+          ...prev,
+          cash: prev.cash + payout,
+          totalEarned: prev.totalEarned + payout,
+          shiftRevenue: prev.shiftRevenue + payout,
+          reputation: prev.reputation + repGain,
+          geologistXp: xpRes.geologistXp,
+          geologistLevel: xpRes.geologistLevel,
+          coresStored: Math.max(0, prev.coresStored - 3),
+          arbitrationPending: false,
+          arbitrationCooldown: ARBITRATION_COOLDOWN_SECONDS,
+          arbitrationCompletedCount: prev.arbitrationCompletedCount + 1,
+          totalArbitrajPassed: prev.totalArbitrajPassed + 1,
+          contracts: updateContractProgress(prev.contracts, (c) =>
+            c.kind === 'pass_arbitration' ? c.progress + 1 : c.progress
+          ),
+        };
+      });
     },
     [pushPopup]
   );
 
   const handleHireGeologist = useCallback(() => {
     setState((prev) => {
+      if (!prev.unlockedBays.includes('geologlar_xonasi')) return prev;
       if (prev.geologistCount >= MAX_GEOLOGISTS) return prev;
       const cost = getGeologistHireCost(prev.geologistCount);
       if (prev.cash < cost) return prev;
@@ -1217,10 +1352,24 @@ export function App() {
 
   const handleUpgradeGeologist = useCallback(() => {
     setState((prev) => {
+      if (!prev.unlockedBays.includes('geologlar_xonasi')) return prev;
       const cost = getGeologistUpgradeCost(prev.geologistLevel);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, geologistLevel: prev.geologistLevel + 1 };
+      const trainingXp = Math.max(50, Math.round(getGeologistXpThreshold(prev.geologistLevel) * 0.4));
+      const xpRes = awardGeologistXp(
+        prev.geologistXp,
+        prev.geologistLevel,
+        trainingXp,
+        prev.geologistCount,
+        true
+      );
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        geologistXp: xpRes.geologistXp,
+        geologistLevel: xpRes.geologistLevel,
+      };
     });
   }, []);
 
@@ -1236,10 +1385,12 @@ export function App() {
   const handleBuyFurnaceSlot = useCallback(() => {
     setState((prev) => {
       if (prev.furnaceSlots >= MAX_FURNACE_SLOTS) return prev;
-      const cost = getFurnaceSlotCost(prev.furnaceSlots);
-      if (prev.cash < cost) return prev;
+      const targetId = getNextFurnaceSlotTargetId(prev.furnaceSlots);
+      if (!targetId) return prev;
+      const evalRes = evaluateUnlockConditions(prev, targetId);
+      if (!evalRes.allMet) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, furnaceSlots: prev.furnaceSlots + 1 };
+      return { ...prev, cash: prev.cash - evalRes.cost, furnaceSlots: prev.furnaceSlots + 1 };
     });
   }, []);
 
@@ -1262,7 +1413,20 @@ export function App() {
       const cost = getQaqcUpgradeCost(prev.qaqcLevel);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, qaqcLevel: prev.qaqcLevel + 1 };
+      const xpRes = awardGeologistXp(
+        prev.geologistXp,
+        prev.geologistLevel,
+        18,
+        prev.geologistCount,
+        prev.unlockedBays.includes('geologlar_xonasi')
+      );
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        qaqcLevel: prev.qaqcLevel + 1,
+        geologistXp: xpRes.geologistXp,
+        geologistLevel: xpRes.geologistLevel,
+      };
     });
   }, []);
 
@@ -1278,10 +1442,12 @@ export function App() {
   const handleBuyAnalyzerSlot = useCallback(() => {
     setState((prev) => {
       if (prev.analyzerSlots >= MAX_ANALYZER_SLOTS) return prev;
-      const cost = getAnalyzerSlotCost(prev.analyzerSlots);
-      if (prev.cash < cost) return prev;
+      const targetId = getNextAnalyzerSlotTargetId(prev.analyzerSlots);
+      if (!targetId) return prev;
+      const evalRes = evaluateUnlockConditions(prev, targetId);
+      if (!evalRes.allMet) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, analyzerSlots: prev.analyzerSlots + 1 };
+      return { ...prev, cash: prev.cash - evalRes.cost, analyzerSlots: prev.analyzerSlots + 1 };
     });
   }, []);
 
@@ -1299,7 +1465,7 @@ export function App() {
     });
   }, []);
 
-  // --- Scene Production Callbacks (Respecting Breakdowns, Outages, Dust Storm & +25% Mini-game Bonus) ---
+  // --- Scene Production Callbacks (Respecting Breakdowns, Outages, Dust Storm, Ombor Capacity & +25% Mini-game Bonus) ---
   const isStageBlocked = (stage: StageId): boolean => {
     const ev = eventRef.current;
     if (!ev) return false;
@@ -1312,6 +1478,16 @@ export function App() {
     (screenX: number, screenY: number) => {
       if (showTitle || stateRef.current.isBankrupt || isStageBlocked('kon')) return;
       const curr = stateRef.current;
+      // Real Ombor queue bottleneck: throttle mining & unloading when Ombor is full
+      if (isOmborFull(curr)) {
+        const now = Date.now();
+        if (now - omborFullPopupAtRef.current > 4500) {
+          omborFullPopupAtRef.current = now;
+          pushPopup('Ombor to‘la', screenX, screenY, 'expense');
+        }
+        return;
+      }
+
       const dustPenalty = eventRef.current?.kind === 'dust_storm' ? 0.65 : 1.0;
       const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
       const payout = Math.round(
@@ -1319,15 +1495,28 @@ export function App() {
       );
       geoAudio.playCashDing();
       pushPopup(`+$${payout}`, screenX, screenY, 'cash');
-      setState((prev) => ({
-        ...prev,
-        cash: prev.cash + payout,
-        totalEarned: prev.totalEarned + payout,
-        shiftRevenue: prev.shiftRevenue + payout,
-        rawCoresDelivered: prev.rawCoresDelivered + 1,
-        rawCoreQueue: Math.min(36, prev.rawCoreQueue + 1),
-        pendingLogistics: Math.min(30, prev.pendingLogistics + 1),
-      }));
+      setState((prev) => {
+        if (isOmborFull(prev)) return prev;
+        const xpRes = awardGeologistXp(
+          prev.geologistXp,
+          prev.geologistLevel,
+          3 + Math.min(4, Math.floor(prev.markingLevel / 2)),
+          prev.geologistCount,
+          prev.unlockedBays.includes('geologlar_xonasi')
+        );
+        return {
+          ...prev,
+          cash: prev.cash + payout,
+          totalEarned: prev.totalEarned + payout,
+          shiftRevenue: prev.shiftRevenue + payout,
+          coresStored: Math.min(prev.omborCapacity, prev.coresStored + 1),
+          geologistXp: xpRes.geologistXp,
+          geologistLevel: xpRes.geologistLevel,
+          rawCoresDelivered: prev.rawCoresDelivered + 1,
+          rawCoreQueue: Math.min(36, prev.rawCoreQueue + 1),
+          pendingLogistics: Math.min(30, prev.pendingLogistics + 1),
+        };
+      });
     },
     [pushPopup, showTitle]
   );
@@ -1339,6 +1528,7 @@ export function App() {
   const handleTruckDelivery = useCallback(() => {
     if (showTitle || stateRef.current.isBankrupt) return;
     setState((prev) => {
+      if (isOmborFull(prev)) return prev;
       const cleared = Math.min(prev.pendingLogistics, Math.max(1, prev.truckCount));
       if (cleared <= 0) return prev;
       return {
@@ -1352,8 +1542,11 @@ export function App() {
   const handleHalfCoreStored = useCallback(() => {
     if (showTitle || stateRef.current.isBankrupt || isStageBlocked('kesish')) return;
     setState((prev) => {
-      const cap = getShelfCapacity(prev.shelfLevel, prev.rackSlots);
-      return { ...prev, halfCoresStored: Math.min(cap + 40, prev.halfCoresStored + 1) };
+      const cap = prev.omborCapacity;
+      return {
+        ...prev,
+        halfCoresStored: Math.min(cap + 40, prev.halfCoresStored + 1),
+      };
     });
   }, [showTitle]);
 
@@ -1374,6 +1567,7 @@ export function App() {
         shiftRevenue: prev.shiftRevenue + payout,
         rawCoreQueue: Math.max(0, prev.rawCoreQueue - 1),
         driedCount: prev.driedCount + 1,
+        totalCoresProcessed: prev.totalCoresProcessed + 1,
         driedQueue: Math.min(32, prev.driedQueue + 1),
         pendingLogistics: Math.min(30, prev.pendingLogistics + 1),
         contracts: updateContractProgress(prev.contracts, (c) =>
@@ -1414,6 +1608,7 @@ export function App() {
         cash: prev.cash + payout,
         totalEarned: prev.totalEarned + payout,
         shiftRevenue: prev.shiftRevenue + payout,
+        coresStored: Math.max(0, prev.coresStored - 1),
         pulverizedCount: prev.pulverizedCount + 1,
         labQueue: Math.min(28, prev.labQueue + 1),
       }));
@@ -1433,6 +1628,7 @@ export function App() {
       const variableCost = getLabBatchVariableCost(curr);
       const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
       const minAcc = getResistanceProfile(curr).minQaqcAccuracy;
+      const geologUnlocked = curr.unlockedBays.includes('geologlar_xonasi');
       const report = generateAssayReport(
         assayIdRef.current++,
         curr.analyzerLevel,
@@ -1444,7 +1640,8 @@ export function App() {
         curr.geologistCount,
         curr.geologistLevel,
         curr.furnaceLevel,
-        minAcc
+        minAcc,
+        geologUnlocked
       );
       const netDelta = report.payout - variableCost;
       geoAudio.playCashDing();
@@ -1452,22 +1649,35 @@ export function App() {
       const penaltyTag =
         report.errorPenalty && report.errorPenalty > 0 ? `, jarima −$${report.errorPenalty}` : '';
       pushPopup(`+$${report.payout} (−$${variableCost}${penaltyTag})`, screenX, screenY, 'assay');
-      setState((prev) => ({
-        ...prev,
-        cash: prev.cash + netDelta,
-        totalEarned: prev.totalEarned + report.payout,
-        shiftRevenue: prev.shiftRevenue + report.payout,
-        shiftVariableCosts: prev.shiftVariableCosts + variableCost,
-        analyzedCount: prev.analyzedCount + 1,
-        reputation: prev.reputation + 1,
-        contracts: updateContractProgress(prev.contracts, (c) => {
-          if (c.kind === 'analyze_batches') return c.progress + 1;
-          if (c.kind === 'high_accuracy' && report.accuracyPct >= (c.minAccuracy ?? 94.0)) {
-            return c.target;
-          }
-          return c.progress;
-        }),
-      }));
+      setState((prev) => {
+        const qaqcBonusXp = report.accuracyPct >= minAcc ? 5 : 0;
+        const xpRes = awardGeologistXp(
+          prev.geologistXp,
+          prev.geologistLevel,
+          10 + qaqcBonusXp,
+          prev.geologistCount,
+          prev.unlockedBays.includes('geologlar_xonasi')
+        );
+        return {
+          ...prev,
+          cash: prev.cash + netDelta,
+          totalEarned: prev.totalEarned + report.payout,
+          shiftRevenue: prev.shiftRevenue + report.payout,
+          shiftVariableCosts: prev.shiftVariableCosts + variableCost,
+          coresStored: Math.max(0, prev.coresStored - 1),
+          analyzedCount: prev.analyzedCount + 1,
+          totalSamplesAnalyzed: prev.totalSamplesAnalyzed + 1,
+          geologistXp: xpRes.geologistXp,
+          geologistLevel: xpRes.geologistLevel,
+          contracts: updateContractProgress(prev.contracts, (c) => {
+            if (c.kind === 'analyze_batches') return c.progress + 1;
+            if (c.kind === 'high_accuracy' && report.accuracyPct >= (c.minAccuracy ?? 78.0)) {
+              return c.target;
+            }
+            return c.progress;
+          }),
+        };
+      });
     },
     [pushPopup, showTitle]
   );
@@ -1502,6 +1712,9 @@ export function App() {
   const claimableContracts = state.contracts.filter((c) => c.progress >= c.target).length;
   const totalIncomePer30s = getTotalComplexIncomePer30s(state);
   const truckCost = getTruckUpgradeCost(state.truckCount);
+  const nextRigSlotTarget = state.rigSlots < MAX_RIG_SLOTS ? getNextRigSlotTargetId(state.rigSlots) : null;
+  const canBuyRigSlotNow =
+    nextRigSlotTarget !== null && evaluateUnlockConditions(state, nextRigSlotTarget).allMet;
 
   return (
     <main
@@ -1512,6 +1725,7 @@ export function App() {
       {/* Active 3D Scene: ONLY Unified Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines) */}
       {isKonView ? (
         <KonScene
+          state={state}
           paused={isPaused}
           rigSlots={state.rigSlots}
           rigLevel={state.rigLevel}
@@ -1527,6 +1741,8 @@ export function App() {
           explorationState={state.explorationState}
           onSelectMine={handleSelectMine}
           onBuyRigSlot={handleBuyRigSlot}
+          onDirectBuyMine={handleDirectBuyMine}
+          onStartSurvey={handleStartSurvey}
           onOpenRazvedkaForMine={handleOpenRazvedkaForMine}
           onCoreBoxTagged={handleCoreBoxTagged}
           onDrillPulse={handleDrillPulse}
@@ -1559,7 +1775,9 @@ export function App() {
                   ? 'border border-amber-200 bg-amber-600/90 text-amber-50'
                   : popup.accent === 'assay'
                     ? 'border border-emerald-300/75 bg-[#0c2420]/90 text-emerald-300'
-                    : 'border border-amber-300/60 bg-[#1a140d]/85 text-amber-300'
+                    : popup.accent === 'expense'
+                      ? 'border border-orange-300/80 bg-orange-950/90 text-orange-200'
+                      : 'border border-amber-300/60 bg-[#1a140d]/85 text-amber-300'
               }`}
               style={{
                 left: `${popup.screenX}px`,
@@ -1579,6 +1797,11 @@ export function App() {
             activeStage={isKonView ? 'kon' : 'majmua'}
             cash={state.cash}
             incomePer30s={totalIncomePer30s}
+            coresStored={state.coresStored}
+            omborCapacity={state.omborCapacity}
+            geologistXp={state.geologistXp}
+            geologistLevel={state.geologistLevel}
+            reputation={state.reputation}
             claimableContracts={claimableContracts}
             activeMine={state.activeMine}
             shiftDay={state.shiftDay}
@@ -1602,7 +1825,7 @@ export function App() {
           <nav
             id="view-mode-switcher"
             aria-label="Majmua va Konlar o‘rtasida almashish"
-            className="pointer-events-none fixed inset-x-0 top-[58px] z-20 flex justify-center px-2 sm:top-[68px]"
+            className="pointer-events-none fixed inset-x-0 top-[80px] z-20 flex justify-center px-2 sm:top-[92px]"
           >
             <div className="hud-glass pointer-events-auto inline-flex items-center gap-1 rounded-full p-1">
               <button
@@ -1659,7 +1882,7 @@ export function App() {
           {(state.boostRemaining > 0 || state.bonusRewardRemaining > 0) && !activeEvent && !shiftToast && (
             <div
               className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center ${
-                isKonView ? 'top-[142px] sm:top-[158px]' : 'top-[96px] sm:top-[108px]'
+                isKonView ? 'top-[162px] sm:top-[176px]' : 'top-[120px] sm:top-[132px]'
               }`}
             >
               <div className="hud-btn-boost-active font-mono-num rounded-full px-3 py-0.5 text-[10.5px] font-bold tracking-wide text-amber-50">
@@ -1870,6 +2093,7 @@ export function App() {
               analyzerLevel={state.analyzerLevel}
               labWorkerCount={state.upgrades.labWorkers}
               rigSlots={state.rigSlots}
+              canBuyRigSlot={canBuyRigSlotNow}
               rigLevel={state.rigLevel}
               markingLevel={state.markingLevel}
               konWorkerCount={state.upgrades.konWorkers}
@@ -1907,7 +2131,7 @@ export function App() {
       {/* Locked Bay Unlock Confirmation Card */}
       <BayUnlockModal
         roomId={pendingUnlockRoom}
-        cash={state.cash}
+        state={state}
         onConfirmUnlock={handleConfirmUnlockBay}
         onOpenRazvedka={() => {
           setRazvedkaTargetMine(null);
@@ -1946,10 +2170,7 @@ export function App() {
 
       <RazvedkaModal
         open={razvedkaOpen}
-        cash={state.cash}
-        unlockedMines={state.unlockedMines}
-        richGoldBonus={state.richGoldBonus}
-        exploration={state.explorationState}
+        state={state}
         highlightedMine={razvedkaTargetMine}
         onClose={() => {
           setRazvedkaOpen(false);
@@ -1973,6 +2194,7 @@ export function App() {
 
       <MenuModal
         open={menuOpen && !showTitle}
+        state={state}
         lang={state.language}
         muted={state.muted}
         volume={state.audioVolume}

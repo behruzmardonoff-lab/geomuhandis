@@ -26,40 +26,40 @@ export const MAX_RIG_SLOTS = 4;
 export const MAX_VISIBLE_TRUCKS = 6;
 export const MAX_VISIBLE_WORKERS = 6;
 export const MAX_SAW_SLOTS = 4;
-export const MAX_CRUSHER_SLOTS = 3;
-export const MAX_PULVERIZER_SLOTS = 3;
+export const MAX_CRUSHER_SLOTS = 4;
+export const MAX_PULVERIZER_SLOTS = 4;
 export const MAX_RACK_SLOTS = 6;
 export const MAX_GEOLOGISTS = 5;
 export const MAX_FURNACE_SLOTS = 3;
 export const MAX_ANALYZER_SLOTS = 3;
 
 export const UPGRADE_BASE_COST = {
-  saw: 180,
-  sawSlot: 310,
-  oven: 220,
-  workers: 150,
-  crusher: 250,
-  crusherSlot: 410,
-  pulverizer: 310,
-  pulverizerSlot: 470,
-  maydalashWorkers: 190,
-  shelf: 230,
-  rackSlot: 280,
-  omborWorkers: 180,
-  geologist: 230,
-  geologistLevel: 260,
-  furnace: 280,
-  furnaceSlot: 430,
-  furnaceWorkers: 200,
-  qaqc: 290,
-  analyzer: 350,
-  analyzerSlot: 500,
-  labWorkers: 220,
-  rig: 270,
-  rigSlot: 310,
-  marking: 200,
-  konWorkers: 170,
-  truck: 300,
+  saw: 300,
+  sawSlot: 1600,
+  oven: 360,
+  workers: 250,
+  crusher: 420,
+  crusherSlot: 2400,
+  pulverizer: 520,
+  pulverizerSlot: 2800,
+  maydalashWorkers: 320,
+  shelf: 380,
+  rackSlot: 1400,
+  omborWorkers: 300,
+  geologist: 520,
+  geologistLevel: 480,
+  furnace: 460,
+  furnaceSlot: 5500,
+  furnaceWorkers: 340,
+  qaqc: 480,
+  analyzer: 580,
+  analyzerSlot: 6500,
+  labWorkers: 360,
+  rig: 450,
+  rigSlot: 1800,
+  marking: 340,
+  konWorkers: 280,
+  truck: 500,
 } as const;
 
 export interface MineConfig {
@@ -86,18 +86,18 @@ export const MINE_CONFIGS: Record<MineType, MineConfig> = {
     id: 'mis',
     label: 'Mis',
     oreLabel: 'Cu porfir rudasi',
-    payoutMult: 1.35,
-    hardness: 1.15,
-    directBuyCost: 1400,
+    payoutMult: 2.15,
+    hardness: 1.2,
+    directBuyCost: 25000,
     accentHex: '#ea7b3c',
   },
   temir: {
     id: 'temir',
     label: 'Temir',
     oreLabel: 'Fe magnetit qatlami',
-    payoutMult: 1.75,
-    hardness: 1.3,
-    directBuyCost: 2400,
+    payoutMult: 4.2,
+    hardness: 1.4,
+    directBuyCost: 110000,
     accentHex: '#7da6c7',
   },
 };
@@ -116,28 +116,28 @@ export const EXPLORATION_SECTORS: ExplorationSectorConfig[] = [
   {
     id: 'shimol',
     name: 'Shimoliy Qoya',
-    subtitle: 'Mis porfiri ehtimoli yuqori',
-    surveyCost: 350,
-    durationSeconds: 10,
-    discoveryChance: 0.78,
+    subtitle: 'Mis porfiri qidiruvi (×2.15 ruda)',
+    surveyCost: 9000,
+    durationSeconds: 12,
+    discoveryChance: 0.9,
     preferredTarget: 'mis',
   },
   {
     id: 'tog',
     name: 'Qizil Tog‘ tizmasi',
-    subtitle: 'Temir magnetit qatlami',
-    surveyCost: 520,
-    durationSeconds: 12,
-    discoveryChance: 0.74,
+    subtitle: 'Temir magnetit qatlami (×4.20 ruda)',
+    surveyCost: 35000,
+    durationSeconds: 15,
+    discoveryChance: 0.9,
     preferredTarget: 'temir',
   },
   {
     id: 'vodi',
     name: 'Oltin Vodiy',
     subtitle: 'Boy oltin tomiri (+25% daromad)',
-    surveyCost: 680,
+    surveyCost: 16000,
     durationSeconds: 14,
-    discoveryChance: 0.72,
+    discoveryChance: 0.82,
     preferredTarget: 'rich_gold',
   },
 ];
@@ -155,9 +155,44 @@ export function createInitialExplorationState(): ExplorationState {
   };
 }
 
+export function getGeologistXpThreshold(level: number): number {
+  return Math.round(120 * Math.pow(Math.max(1, Math.floor(level)), 1.55));
+}
+
+export function awardGeologistXp(
+  currentXp: number,
+  currentLevel: number,
+  baseGain: number,
+  geologistCount = 1,
+  geologRoomUnlocked = false
+): { geologistXp: number; geologistLevel: number; leveledUp: boolean; appliedXp: number } {
+  const roomMult = geologRoomUnlocked ? 1 + Math.max(1, geologistCount) * 0.15 : 1.0;
+  const appliedXp = Math.max(1, Math.round(baseGain * roomMult));
+  let xp = Math.max(0, currentXp) + appliedXp;
+  let lvl = Math.max(1, currentLevel);
+  let leveledUp = false;
+
+  while (xp >= getGeologistXpThreshold(lvl)) {
+    xp -= getGeologistXpThreshold(lvl);
+    lvl += 1;
+    leveledUp = true;
+  }
+
+  return { geologistXp: xp, geologistLevel: lvl, leveledUp, appliedXp };
+}
+
+export function getShelfCapacity(level: number, rackSlots = 2): number {
+  return 16 + (Math.max(1, level) - 1) * 8 + Math.max(0, rackSlots - 2) * 14;
+}
+
+export function isOmborFull(state: Pick<GameState, 'coresStored' | 'omborCapacity'>): boolean {
+  return state.coresStored >= state.omborCapacity;
+}
+
 export function createInitialState(): GameState {
+  const initCapacity = getShelfCapacity(1, 2);
   return {
-    version: 9,
+    version: 10,
     companyName: 'GeoMuhandis',
     storyNote:
       'Bankrot bo‘lgan geologik partiya qo‘lingizda. $2,500 boshlang‘ich sarmoya bilan 9 bosqichli majmuani tiklang.',
@@ -166,23 +201,31 @@ export function createInitialState(): GameState {
     totalEarned: 0,
     rawCoreQueue: INITIAL_RAW_CORE_QUEUE,
     halfCoresStored: 4,
+    coresStored: 4,
+    omborCapacity: initCapacity,
     driedCount: 0,
     driedQueue: INITIAL_DRIED_QUEUE,
     duplicateCount: 3,
     pulverizedCount: 0,
     labQueue: INITIAL_LAB_QUEUE,
     analyzedCount: 0,
-    reputation: 10,
+    reputation: 5,
     shelfLevel: 1,
     qaqcLevel: 1,
     analyzerLevel: 1,
     furnaceLevel: 1,
     geologistCount: 1,
+    geologistXp: 0,
     geologistLevel: 1,
     rigCount: 1,
     rigLevel: 1,
     rigSlots: 1,
     mineRigSlots: {
+      oltin: 1,
+      mis: 1,
+      temir: 1,
+    },
+    mineRigLevels: {
       oltin: 1,
       mis: 1,
       temir: 1,
@@ -199,12 +242,17 @@ export function createInitialState(): GameState {
     pendingLogistics: 4,
     activeMine: 'oltin',
     unlockedMines: ['oltin'],
+    discoveredMines: { mis: false, temir: false },
     unlockedBays: [],
     richGoldBonus: 0,
     explorationState: createInitialExplorationState(),
     arbitrationPending: true,
     arbitrationCooldown: 0,
     arbitrationCompletedCount: 0,
+    totalCoresProcessed: 0,
+    totalSamplesAnalyzed: 0,
+    totalArbitrajPassed: 0,
+    breakdownsSeen: 0,
     rawCoresDelivered: 0,
     upgrades: {
       saw: 1,
@@ -244,124 +292,155 @@ export function createInitialState(): GameState {
   };
 }
 
+/**
+ * Tiered exponential upgrade cost curve:
+ * - Lv.1–4: 1.50x per level
+ * - Lv.5–9: 1.85x per level
+ * - Lv.10+: 2.20x per level
+ */
+export function getTieredUpgradeCost(baseCost: number, currentLevel: number): number {
+  const lvl = Math.max(1, Math.floor(currentLevel));
+  let cost = baseCost;
+  for (let step = 1; step < lvl; step++) {
+    const mult = step <= 3 ? 1.5 : step <= 8 ? 1.85 : 2.2;
+    cost *= mult;
+  }
+  return Math.round(cost / 10) * 10;
+}
+
 export function getSawUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.saw * Math.pow(1.55, level - 1));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.saw, level);
 }
 
 export function getSawSlotCost(sawSlots: number): number {
-  return Math.round(UPGRADE_BASE_COST.sawSlot * Math.pow(1.75, Math.max(0, sawSlots - 1)));
+  const costs = [1600, 4800, 14000];
+  const idx = Math.max(0, Math.min(costs.length - 1, sawSlots - 1));
+  return costs[idx];
 }
 
 export function getOvenUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.oven * Math.pow(1.58, level - 1));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.oven, level);
 }
 
 export function getWorkerUpgradeCost(count: number): number {
-  const extra = Math.max(0, count - 2);
-  return Math.round(UPGRADE_BASE_COST.workers * Math.pow(1.62, extra));
+  const extra = Math.max(1, count - 1);
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.workers, extra);
 }
 
 export function getCrusherUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.crusher * Math.pow(1.56, level - 1));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.crusher, level);
 }
 
 export function getCrusherSlotCost(crusherSlots: number): number {
-  return Math.round(UPGRADE_BASE_COST.crusherSlot * Math.pow(1.75, Math.max(0, crusherSlots - 1)));
+  const costs = [2400, 7500, 22000];
+  const idx = Math.max(0, Math.min(costs.length - 1, crusherSlots - 1));
+  return costs[idx];
 }
 
 export function getPulverizerUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.pulverizer * Math.pow(1.6, level - 1));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.pulverizer, level);
 }
 
 export function getPulverizerSlotCost(pulverizerSlots: number): number {
-  return Math.round(
-    UPGRADE_BASE_COST.pulverizerSlot * Math.pow(1.75, Math.max(0, pulverizerSlots - 1))
-  );
+  const costs = [2800, 8800, 26000];
+  const idx = Math.max(0, Math.min(costs.length - 1, pulverizerSlots - 1));
+  return costs[idx];
 }
 
 export function getMaydalashWorkerUpgradeCost(count: number): number {
-  const extra = Math.max(0, count - 2);
-  return Math.round(UPGRADE_BASE_COST.maydalashWorkers * Math.pow(1.62, extra));
+  const extra = Math.max(1, count - 1);
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.maydalashWorkers, extra);
 }
 
 export function getShelfUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.shelf * Math.pow(1.56, level - 1));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.shelf, level);
 }
 
 export function getRackSlotCost(rackSlots: number): number {
-  return Math.round(UPGRADE_BASE_COST.rackSlot * Math.pow(1.65, Math.max(0, rackSlots - 2)));
-}
-
-export function getShelfCapacity(level: number, rackSlots = 2): number {
-  return 24 + (level - 1) * 16 + Math.max(0, rackSlots - 2) * 18;
+  // Next slot to buy is rackSlots + 1 (2..6)
+  const targetSlot = Math.max(2, Math.min(MAX_RACK_SLOTS, rackSlots + 1));
+  const table: Record<number, number> = {
+    2: 650,
+    3: 1400,
+    4: 3800,
+    5: 10500,
+    6: 28000,
+  };
+  return table[targetSlot] ?? 28000;
 }
 
 export function getOmborWorkerUpgradeCost(count: number): number {
-  const extra = Math.max(0, count - 2);
-  return Math.round(UPGRADE_BASE_COST.omborWorkers * Math.pow(1.62, extra));
+  const extra = Math.max(1, count - 1);
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.omborWorkers, extra);
 }
 
 export function getGeologistHireCost(geologistCount: number): number {
-  return Math.round(UPGRADE_BASE_COST.geologist * Math.pow(1.68, Math.max(0, geologistCount - 1)));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.geologist, Math.max(1, geologistCount));
 }
 
 export function getGeologistUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.geologistLevel * Math.pow(1.58, Math.max(0, level - 1)));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.geologistLevel, Math.max(1, level));
 }
 
 export function getFurnaceUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.furnace * Math.pow(1.58, Math.max(0, level - 1)));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.furnace, level);
 }
 
 export function getFurnaceSlotCost(furnaceSlots: number): number {
-  return Math.round(UPGRADE_BASE_COST.furnaceSlot * Math.pow(1.75, Math.max(0, furnaceSlots - 1)));
+  const costs = [5500, 24000];
+  const idx = Math.max(0, Math.min(costs.length - 1, furnaceSlots - 1));
+  return costs[idx];
 }
 
 export function getFurnaceWorkerUpgradeCost(count: number): number {
-  const extra = Math.max(0, count - 2);
-  return Math.round(UPGRADE_BASE_COST.furnaceWorkers * Math.pow(1.62, extra));
+  const extra = Math.max(1, count - 1);
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.furnaceWorkers, extra);
 }
 
 export function getQaqcUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.qaqc * Math.pow(1.58, level - 1));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.qaqc, level);
 }
 
 export function getAnalyzerUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.analyzer * Math.pow(1.62, level - 1));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.analyzer, level);
 }
 
 export function getAnalyzerSlotCost(analyzerSlots: number): number {
-  return Math.round(UPGRADE_BASE_COST.analyzerSlot * Math.pow(1.75, Math.max(0, analyzerSlots - 1)));
+  const costs = [6500, 28000];
+  const idx = Math.max(0, Math.min(costs.length - 1, analyzerSlots - 1));
+  return costs[idx];
 }
 
 export function getLabWorkerUpgradeCost(count: number): number {
-  const extra = Math.max(0, count - 2);
-  return Math.round(UPGRADE_BASE_COST.labWorkers * Math.pow(1.62, extra));
+  const extra = Math.max(1, count - 1);
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.labWorkers, extra);
 }
 
 export function getRigUpgradeCost(rigCount: number): number {
-  return Math.round(UPGRADE_BASE_COST.rig * Math.pow(1.65, Math.max(0, rigCount - 1)));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.rig, Math.max(1, rigCount));
 }
 
 export function getRigLevelUpgradeCost(rigLevel: number): number {
-  return Math.round(UPGRADE_BASE_COST.rig * Math.pow(1.58, Math.max(0, rigLevel - 1)));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.rig, Math.max(1, rigLevel));
 }
 
 export function getRigSlotCost(rigSlots: number): number {
-  return Math.round(UPGRADE_BASE_COST.rigSlot * Math.pow(1.75, Math.max(0, rigSlots - 1)));
+  const costs = [1800, 5500, 16500];
+  const idx = Math.max(0, Math.min(costs.length - 1, rigSlots - 1));
+  return costs[idx];
 }
 
 export function getMarkingUpgradeCost(level: number): number {
-  return Math.round(UPGRADE_BASE_COST.marking * Math.pow(1.56, Math.max(0, level - 1)));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.marking, level);
 }
 
 export function getKonWorkerUpgradeCost(count: number): number {
-  const extra = Math.max(0, count - 2);
-  return Math.round(UPGRADE_BASE_COST.konWorkers * Math.pow(1.62, extra));
+  const extra = Math.max(1, count - 1);
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.konWorkers, extra);
 }
 
 export function getTruckUpgradeCost(truckCount: number): number {
-  return Math.round(UPGRADE_BASE_COST.truck * Math.pow(1.62, Math.max(0, truckCount - 1)));
+  return getTieredUpgradeCost(UPGRADE_BASE_COST.truck, Math.max(1, truckCount));
 }
 
 export function getMinePayoutMultiplier(activeMine: MineType, richGoldBonus: number): number {
@@ -370,7 +449,7 @@ export function getMinePayoutMultiplier(activeMine: MineType, richGoldBonus: num
 }
 
 export function getCoreBoxPayout(markingLevel: number, activeMine: MineType, richGoldBonus: number): number {
-  const raw = BASE_CORE_BOX_PAYOUT + (markingLevel - 1) * 8;
+  const raw = BASE_CORE_BOX_PAYOUT * (1 + (Math.max(1, markingLevel) - 1) * 0.22);
   return Math.round(raw * getMinePayoutMultiplier(activeMine, richGoldBonus));
 }
 
@@ -380,8 +459,8 @@ export function getCratePayout(
   activeMine: MineType = 'oltin',
   richGoldBonus = 0
 ): number {
-  const bonus = (ovenLevel - 1) * 10 + (sawLevel - 1) * 5;
-  return Math.round((BASE_CRATE_PAYOUT + bonus) * getMinePayoutMultiplier(activeMine, richGoldBonus));
+  const scale = 1 + (Math.max(1, ovenLevel) - 1) * 0.14 + (Math.max(1, sawLevel) - 1) * 0.1;
+  return Math.round(BASE_CRATE_PAYOUT * scale * getMinePayoutMultiplier(activeMine, richGoldBonus));
 }
 
 export function getPouchPayout(
@@ -390,8 +469,8 @@ export function getPouchPayout(
   activeMine: MineType = 'oltin',
   richGoldBonus = 0
 ): number {
-  const bonus = (pulverizerLevel - 1) * 12 + (crusherLevel - 1) * 6;
-  return Math.round((BASE_POUCH_PAYOUT + bonus) * getMinePayoutMultiplier(activeMine, richGoldBonus));
+  const scale = 1 + (Math.max(1, pulverizerLevel) - 1) * 0.15 + (Math.max(1, crusherLevel) - 1) * 0.1;
+  return Math.round(BASE_POUCH_PAYOUT * scale * getMinePayoutMultiplier(activeMine, richGoldBonus));
 }
 
 export function getAssayPayout(
@@ -401,12 +480,16 @@ export function getAssayPayout(
   richGoldBonus = 0,
   furnaceLevel = 1
 ): number {
-  const bonus = (analyzerLevel - 1) * 25 + (qaqcLevel - 1) * 12 + (furnaceLevel - 1) * 16;
-  return Math.round((BASE_ASSAY_PAYOUT + bonus) * getMinePayoutMultiplier(activeMine, richGoldBonus));
+  const scale =
+    1 +
+    (Math.max(1, analyzerLevel) - 1) * 0.14 +
+    (Math.max(1, furnaceLevel) - 1) * 0.08 +
+    (Math.max(1, qaqcLevel) - 1) * 0.06;
+  return Math.round(BASE_ASSAY_PAYOUT * scale * getMinePayoutMultiplier(activeMine, richGoldBonus));
 }
 
 export function getGeologistAccuracyBonus(geologistCount: number, geologistLevel: number): number {
-  return Number((Math.max(0, geologistCount - 1) * 0.85 + Math.max(0, geologistLevel - 1) * 0.55).toFixed(2));
+  return Number((Math.max(0, geologistCount - 1) * 1.3 + Math.max(0, geologistLevel - 1) * 0.85).toFixed(2));
 }
 
 export function getErrorPenaltyReductionPct(geologistCount: number, geologistLevel: number): number {
@@ -416,36 +499,34 @@ export function getErrorPenaltyReductionPct(geologistCount: number, geologistLev
 export function getExpectedQaqcAccuracy(
   qaqcLevel: number,
   geologistCount = 1,
-  geologistLevel = 1
+  geologistLevel = 1,
+  geologRoomUnlocked = false
 ): number {
-  return Math.min(
-    99.9,
-    Number(
-      (
-        94.1 +
-        (qaqcLevel - 1) * 1.15 +
-        getGeologistAccuracyBonus(geologistCount, geologistLevel)
-      ).toFixed(1)
-    )
+  const qLvl = Math.max(1, qaqcLevel);
+  const baseFromQaqc = 72.0 + Math.min(4, qLvl - 1) * 4.5 + Math.max(0, qLvl - 5) * 1.8;
+  const geoBonus = geologRoomUnlocked
+    ? 4.0 + getGeologistAccuracyBonus(geologistCount, geologistLevel)
+    : Math.max(0, geologistLevel - 1) * 0.6;
+  return Math.min(99.9, Number((baseFromQaqc + geoBonus).toFixed(1)));
+}
+
+export function getCurrentQaqcAccuracy(state: GameState): number {
+  return getExpectedQaqcAccuracy(
+    state.qaqcLevel,
+    state.geologistCount,
+    state.geologistLevel,
+    state.unlockedBays.includes('geologlar_xonasi')
   );
 }
 
 export function getQaqcAccuracy(
   qaqcLevel: number,
   geologistCount = 1,
-  geologistLevel = 1
+  geologistLevel = 1,
+  geologRoomUnlocked = false
 ): number {
-  return Math.min(
-    99.9,
-    Number(
-      (
-        93.6 +
-        (qaqcLevel - 1) * 1.15 +
-        getGeologistAccuracyBonus(geologistCount, geologistLevel) +
-        Math.random() * 0.95
-      ).toFixed(1)
-    )
-  );
+  const expected = getExpectedQaqcAccuracy(qaqcLevel, geologistCount, geologistLevel, geologRoomUnlocked);
+  return Math.min(99.9, Number((expected - 0.5 + Math.random() * 1.1).toFixed(1)));
 }
 
 export function generateAssayReport(
@@ -459,21 +540,24 @@ export function generateAssayReport(
   geologistCount = 1,
   geologistLevel = 1,
   furnaceLevel = 1,
-  minRequiredAccuracy = 94.0
+  minRequiredAccuracy = 72.0,
+  geologRoomUnlocked = false
 ): AssayReport {
   const mult = getMinePayoutMultiplier(activeMine, richGoldBonus);
   const auVal = ((1.6 + Math.random() * 4.2 + (analyzerLevel - 1) * 0.25) * (activeMine === 'oltin' ? mult : 0.7)).toFixed(2);
   const cuVal = ((0.65 + Math.random() * 1.95) * (activeMine === 'mis' ? 2.1 : 1.0)).toFixed(2);
   const feVal = ((14.2 + Math.random() * 24.5) * (activeMine === 'temir' ? 1.55 : 1.0)).toFixed(1);
-  const accuracyPct = getQaqcAccuracy(qaqcLevel, geologistCount, geologistLevel);
+  const accuracyPct = getQaqcAccuracy(qaqcLevel, geologistCount, geologistLevel, geologRoomUnlocked);
   const grossPayout = Math.round(
     getAssayPayout(analyzerLevel, qaqcLevel, activeMine, richGoldBonus, furnaceLevel) * bonusMult
   );
   let errorPenalty = 0;
   if (accuracyPct < minRequiredAccuracy) {
     const shortfall = minRequiredAccuracy - accuracyPct;
-    const rawPenalty = Math.round(grossPayout * Math.min(0.32, 0.08 + shortfall * 0.06));
-    const reduction = getErrorPenaltyReductionPct(geologistCount, geologistLevel) / 100;
+    const rawPenalty = Math.round(grossPayout * Math.min(0.32, 0.08 + shortfall * 0.04));
+    const reduction = geologRoomUnlocked
+      ? getErrorPenaltyReductionPct(geologistCount, geologistLevel) / 100
+      : 0.1;
     errorPenalty = Math.max(0, Math.round(rawPenalty * (1 - reduction)));
   }
   const payout = Math.max(Math.round(grossPayout * 0.55), grossPayout - errorPenalty);
@@ -491,7 +575,8 @@ export function generateAssayReport(
 
 export function resolveExplorationSurvey(
   sectorId: ExplorationSectorId,
-  unlockedMines: MineType[]
+  unlockedMines: MineType[],
+  discoveredMines?: { mis: boolean; temir: boolean }
 ): { outcome: ExplorationOutcome; targetMine: MineType | null; licenseCost: number } {
   const sector = EXPLORATION_SECTORS.find((s) => s.id === sectorId) ?? EXPLORATION_SECTORS[0];
   const roll = Math.random();
@@ -499,19 +584,16 @@ export function resolveExplorationSurvey(
     return { outcome: 'dry', targetMine: null, licenseCost: 0 };
   }
 
-  if (sector.preferredTarget === 'mis' && !unlockedMines.includes('mis')) {
-    return { outcome: 'mis', targetMine: 'mis', licenseCost: 850 };
+  const misDone = unlockedMines.includes('mis') || Boolean(discoveredMines?.mis);
+  const temirDone = unlockedMines.includes('temir') || Boolean(discoveredMines?.temir);
+
+  if (sector.preferredTarget === 'mis' && !misDone) {
+    return { outcome: 'mis', targetMine: 'mis', licenseCost: MINE_CONFIGS.mis.directBuyCost };
   }
-  if (sector.preferredTarget === 'temir' && !unlockedMines.includes('temir')) {
-    return { outcome: 'temir', targetMine: 'temir', licenseCost: 1350 };
+  if (sector.preferredTarget === 'temir' && !temirDone) {
+    return { outcome: 'temir', targetMine: 'temir', licenseCost: MINE_CONFIGS.temir.directBuyCost };
   }
-  if (!unlockedMines.includes('mis') && Math.random() < 0.45) {
-    return { outcome: 'mis', targetMine: 'mis', licenseCost: 850 };
-  }
-  if (!unlockedMines.includes('temir') && Math.random() < 0.45) {
-    return { outcome: 'temir', targetMine: 'temir', licenseCost: 1350 };
-  }
-  return { outcome: 'rich_gold', targetMine: 'oltin', licenseCost: 950 };
+  return { outcome: 'rich_gold', targetMine: 'oltin', licenseCost: 18000 };
 }
 
 export function getArbitrationReward(
@@ -552,11 +634,23 @@ export function loadGameState(): GameState {
       'ombor_ext',
       'lab_2',
       'tamir_ustaxonasi',
+      'geologlar_xonasi',
       'razvedka_ofisi',
     ];
-    const unlockedBays: ExpandableBayId[] = Array.isArray(parsed.unlockedBays)
+    const parsedBays: ExpandableBayId[] = Array.isArray(parsed.unlockedBays)
       ? parsed.unlockedBays.filter((b): b is ExpandableBayId => validBayIds.includes(b as ExpandableBayId))
       : [];
+
+    // Safe migration: if an older pre-v10 save already invested in Geologlar room, keep it unlocked
+    const isLegacySave = typeof parsed.version !== 'number' || parsed.version < 10;
+    const legacyUsedGeologRoom =
+      isLegacySave &&
+      ((typeof parsed.geologistCount === 'number' && parsed.geologistCount > 1) ||
+        (typeof parsed.geologistLevel === 'number' && parsed.geologistLevel > 1));
+    const unlockedBays: ExpandableBayId[] =
+      legacyUsedGeologRoom && !parsedBays.includes('geologlar_xonasi')
+        ? [...parsedBays, 'geologlar_xonasi']
+        : parsedBays;
 
     const rawUnlocked = Array.isArray(parsed.unlockedMines)
       ? parsed.unlockedMines.filter(
@@ -640,6 +734,21 @@ export function loadGameState(): GameState {
           ? 2
           : fallback.analyzerSlots;
 
+    const migratedShelfLevel =
+      typeof parsed.shelfLevel === 'number' && Number.isFinite(parsed.shelfLevel)
+        ? Math.max(1, Math.floor(parsed.shelfLevel))
+        : fallback.shelfLevel;
+
+    const migratedOmborCapacity = getShelfCapacity(migratedShelfLevel, migratedRackSlots);
+    const migratedHalfCores =
+      typeof parsed.halfCoresStored === 'number' && Number.isFinite(parsed.halfCoresStored)
+        ? Math.max(0, Math.floor(parsed.halfCoresStored))
+        : fallback.halfCoresStored;
+    const migratedCoresStored =
+      typeof parsed.coresStored === 'number' && Number.isFinite(parsed.coresStored)
+        ? Math.max(0, Math.min(migratedOmborCapacity, Math.floor(parsed.coresStored)))
+        : Math.min(migratedOmborCapacity, Math.max(0, Math.floor(migratedHalfCores)));
+
     const rawRigCount =
       typeof parsed.rigCount === 'number' && Number.isFinite(parsed.rigCount)
         ? Math.max(1, Math.floor(parsed.rigCount))
@@ -649,6 +758,9 @@ export function loadGameState(): GameState {
       typeof v === 'number' && Number.isFinite(v)
         ? Math.max(1, Math.min(MAX_RIG_SLOTS, Math.floor(v)))
         : def;
+
+    const clampRigLvl = (v: unknown, def: number): number =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.max(1, Math.floor(v)) : def;
 
     const legacyActiveSlots =
       typeof parsed.rigSlots === 'number' && Number.isFinite(parsed.rigSlots)
@@ -668,10 +780,23 @@ export function loadGameState(): GameState {
 
     const migratedRigSlots = migratedMineRigSlots[activeMine];
 
-    const migratedRigLevel =
+    const legacyRigLevel =
       typeof parsed.rigLevel === 'number' && Number.isFinite(parsed.rigLevel)
         ? Math.max(1, Math.floor(parsed.rigLevel))
         : Math.max(1, rawRigCount > MAX_RIG_SLOTS ? 1 + (rawRigCount - MAX_RIG_SLOTS) : 1);
+
+    const parsedMineLevels =
+      parsed.mineRigLevels && typeof parsed.mineRigLevels === 'object'
+        ? parsed.mineRigLevels
+        : undefined;
+
+    const migratedMineRigLevels: Record<MineType, number> = {
+      oltin: clampRigLvl(parsedMineLevels?.oltin, legacyRigLevel),
+      mis: clampRigLvl(parsedMineLevels?.mis, unlockedMines.includes('mis') ? legacyRigLevel : 1),
+      temir: clampRigLvl(parsedMineLevels?.temir, unlockedMines.includes('temir') ? legacyRigLevel : 1),
+    };
+
+    const migratedRigLevel = migratedMineRigLevels[activeMine];
 
     const migratedRigCount = Math.max(
       rawRigCount,
@@ -680,10 +805,36 @@ export function loadGameState(): GameState {
         (unlockedMines.includes('temir') ? migratedMineRigSlots.temir : 0)
     );
 
+    const migratedDriedCount =
+      typeof parsed.driedCount === 'number' && Number.isFinite(parsed.driedCount)
+        ? Math.max(0, Math.floor(parsed.driedCount))
+        : 0;
+
+    const migratedAnalyzedCount =
+      typeof parsed.analyzedCount === 'number' && Number.isFinite(parsed.analyzedCount)
+        ? Math.max(0, Math.floor(parsed.analyzedCount))
+        : 0;
+
+    const migratedArbitrationCompleted =
+      typeof parsed.arbitrationCompletedCount === 'number' && Number.isFinite(parsed.arbitrationCompletedCount)
+        ? Math.max(0, Math.floor(parsed.arbitrationCompletedCount))
+        : 0;
+
+    const migratedDiscoveredMines = {
+      mis:
+        unlockedMines.includes('mis') ||
+        Boolean(parsed.discoveredMines?.mis) ||
+        (explorationState.status === 'discovered' && explorationState.outcome === 'mis'),
+      temir:
+        unlockedMines.includes('temir') ||
+        Boolean(parsed.discoveredMines?.temir) ||
+        (explorationState.status === 'discovered' && explorationState.outcome === 'temir'),
+    };
+
     return {
       ...fallback,
       ...parsed,
-      version: 9,
+      version: 10,
       activeStage: validStage,
       cash: typeof parsed.cash === 'number' && Number.isFinite(parsed.cash) ? parsed.cash : fallback.cash,
       totalEarned:
@@ -694,14 +845,10 @@ export function loadGameState(): GameState {
         typeof parsed.rawCoreQueue === 'number' && Number.isFinite(parsed.rawCoreQueue)
           ? Math.max(0, Math.floor(parsed.rawCoreQueue))
           : fallback.rawCoreQueue,
-      halfCoresStored:
-        typeof parsed.halfCoresStored === 'number' && Number.isFinite(parsed.halfCoresStored)
-          ? Math.max(0, Math.floor(parsed.halfCoresStored))
-          : fallback.halfCoresStored,
-      driedCount:
-        typeof parsed.driedCount === 'number' && Number.isFinite(parsed.driedCount)
-          ? Math.max(0, Math.floor(parsed.driedCount))
-          : 0,
+      halfCoresStored: migratedHalfCores,
+      coresStored: migratedCoresStored,
+      omborCapacity: migratedOmborCapacity,
+      driedCount: migratedDriedCount,
       driedQueue:
         typeof parsed.driedQueue === 'number' && Number.isFinite(parsed.driedQueue)
           ? Math.max(0, Math.floor(parsed.driedQueue))
@@ -718,18 +865,12 @@ export function loadGameState(): GameState {
         typeof parsed.labQueue === 'number' && Number.isFinite(parsed.labQueue)
           ? Math.max(0, Math.floor(parsed.labQueue))
           : fallback.labQueue,
-      analyzedCount:
-        typeof parsed.analyzedCount === 'number' && Number.isFinite(parsed.analyzedCount)
-          ? Math.max(0, Math.floor(parsed.analyzedCount))
-          : 0,
+      analyzedCount: migratedAnalyzedCount,
       reputation:
         typeof parsed.reputation === 'number' && Number.isFinite(parsed.reputation)
           ? Math.max(0, Math.floor(parsed.reputation))
           : fallback.reputation,
-      shelfLevel:
-        typeof parsed.shelfLevel === 'number' && Number.isFinite(parsed.shelfLevel)
-          ? Math.max(1, Math.floor(parsed.shelfLevel))
-          : fallback.shelfLevel,
+      shelfLevel: migratedShelfLevel,
       qaqcLevel:
         typeof parsed.qaqcLevel === 'number' && Number.isFinite(parsed.qaqcLevel)
           ? Math.max(1, Math.floor(parsed.qaqcLevel))
@@ -746,6 +887,10 @@ export function loadGameState(): GameState {
         typeof parsed.geologistCount === 'number' && Number.isFinite(parsed.geologistCount)
           ? Math.max(1, Math.min(MAX_GEOLOGISTS, Math.floor(parsed.geologistCount)))
           : fallback.geologistCount,
+      geologistXp:
+        typeof parsed.geologistXp === 'number' && Number.isFinite(parsed.geologistXp)
+          ? Math.max(0, Math.floor(parsed.geologistXp))
+          : 0,
       geologistLevel:
         typeof parsed.geologistLevel === 'number' && Number.isFinite(parsed.geologistLevel)
           ? Math.max(1, Math.floor(parsed.geologistLevel))
@@ -754,6 +899,7 @@ export function loadGameState(): GameState {
       rigLevel: migratedRigLevel,
       rigSlots: migratedRigSlots,
       mineRigSlots: migratedMineRigSlots,
+      mineRigLevels: migratedMineRigLevels,
       markingLevel:
         typeof parsed.markingLevel === 'number' && Number.isFinite(parsed.markingLevel)
           ? Math.max(1, Math.floor(parsed.markingLevel))
@@ -778,6 +924,7 @@ export function loadGameState(): GameState {
           : fallback.pendingLogistics,
       activeMine,
       unlockedMines,
+      discoveredMines: migratedDiscoveredMines,
       unlockedBays,
       richGoldBonus:
         typeof parsed.richGoldBonus === 'number' && Number.isFinite(parsed.richGoldBonus)
@@ -792,9 +939,22 @@ export function loadGameState(): GameState {
         typeof parsed.arbitrationCooldown === 'number' && Number.isFinite(parsed.arbitrationCooldown)
           ? Math.max(0, parsed.arbitrationCooldown)
           : fallback.arbitrationCooldown,
-      arbitrationCompletedCount:
-        typeof parsed.arbitrationCompletedCount === 'number' && Number.isFinite(parsed.arbitrationCompletedCount)
-          ? Math.max(0, Math.floor(parsed.arbitrationCompletedCount))
+      arbitrationCompletedCount: migratedArbitrationCompleted,
+      totalCoresProcessed:
+        typeof parsed.totalCoresProcessed === 'number' && Number.isFinite(parsed.totalCoresProcessed)
+          ? Math.max(migratedDriedCount, Math.floor(parsed.totalCoresProcessed))
+          : migratedDriedCount,
+      totalSamplesAnalyzed:
+        typeof parsed.totalSamplesAnalyzed === 'number' && Number.isFinite(parsed.totalSamplesAnalyzed)
+          ? Math.max(migratedAnalyzedCount, Math.floor(parsed.totalSamplesAnalyzed))
+          : migratedAnalyzedCount,
+      totalArbitrajPassed:
+        typeof parsed.totalArbitrajPassed === 'number' && Number.isFinite(parsed.totalArbitrajPassed)
+          ? Math.max(migratedArbitrationCompleted, Math.floor(parsed.totalArbitrajPassed))
+          : migratedArbitrationCompleted,
+      breakdownsSeen:
+        typeof parsed.breakdownsSeen === 'number' && Number.isFinite(parsed.breakdownsSeen)
+          ? Math.max(0, Math.floor(parsed.breakdownsSeen))
           : 0,
       rawCoresDelivered:
         typeof parsed.rawCoresDelivered === 'number' && Number.isFinite(parsed.rawCoresDelivered)

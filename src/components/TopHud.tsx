@@ -1,5 +1,5 @@
 import { SHIFT_DURATION_SECONDS } from '../game/economy';
-import { formatMoney, MINE_CONFIGS } from '../game/state';
+import { formatMoney, getGeologistXpThreshold, MINE_CONFIGS } from '../game/state';
 import { t, type Language } from '../game/i18n';
 import type { MineType, StageId } from '../game/types';
 
@@ -7,6 +7,11 @@ interface TopHudProps {
   activeStage: StageId;
   cash: number;
   incomePer30s: number;
+  coresStored: number;
+  omborCapacity: number;
+  geologistXp: number;
+  geologistLevel: number;
+  reputation: number;
   claimableContracts: number;
   activeMine: MineType;
   shiftDay: number;
@@ -32,6 +37,11 @@ export function TopHud({
   activeStage,
   cash,
   incomePer30s,
+  coresStored,
+  omborCapacity,
+  geologistXp,
+  geologistLevel,
+  reputation,
   claimableContracts,
   activeMine,
   shiftDay,
@@ -47,9 +57,12 @@ export function TopHud({
   const ringR = 10;
   const ringC = 2 * Math.PI * ringR;
   const ringDash = ringC * (1 - shiftFrac);
+  const omborFull = coresStored >= omborCapacity;
+  const xpThreshold = getGeologistXpThreshold(geologistLevel);
+  const xpPct = Math.min(99, Math.round((geologistXp / Math.max(1, xpThreshold)) * 100));
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex justify-center px-2 pt-2 sm:px-4 sm:pt-2.5">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col items-center px-2 pt-2 sm:px-4 sm:pt-2.5">
       <div className="hud-glass pointer-events-auto flex w-full max-w-xl items-center justify-between gap-1.5 rounded-2xl px-2.5 py-1.5 sm:gap-3 sm:px-3.5 sm:py-2">
         {/* Desktop Brand + Cash & Live +$X/30s Rate */}
         <div className="flex min-w-0 items-center gap-2">
@@ -89,7 +102,7 @@ export function TopHud({
           </div>
         </div>
 
-        {/* Right Controls: Smena Ring · Shartnoma · Moliya · Mute */}
+        {/* Right Controls: Smena Ring · Shartnoma · Moliya · Menyu */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           {/* Smena circular progress indicator */}
           <div
@@ -173,6 +186,42 @@ export function TopHud({
             ☰
           </button>
         </div>
+      </div>
+
+      {/* Tiny Uncluttered Secondary Resource Chip Row (390x844 safe) */}
+      <div
+        id="hud-resource-chips"
+        className="pointer-events-none mt-1 flex flex-wrap items-center justify-center gap-1 text-[9.5px] sm:text-[10px]"
+      >
+        <span
+          title={`Ombor sig‘imi: ${coresStored}/${omborCapacity}`}
+          className={`font-mono-num inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold backdrop-blur-md ${
+            omborFull
+              ? 'animate-pulse border-orange-400/85 bg-orange-950/85 text-orange-200'
+              : 'border-amber-300/30 bg-[#1a130c]/75 text-amber-100/90'
+          }`}
+        >
+          <span>📦</span>
+          <span>
+            {omborFull ? `Ombor to‘la (${coresStored}/${omborCapacity})` : `${coresStored}/${omborCapacity}`}
+          </span>
+        </span>
+
+        <span
+          title={`Geolog darajasi G${geologistLevel} (${geologistXp}/${xpThreshold} XP)`}
+          className="font-mono-num inline-flex items-center gap-1 rounded-full border border-sky-300/35 bg-[#131920]/75 px-2 py-0.5 font-bold text-sky-200 backdrop-blur-md"
+        >
+          <span>G{geologistLevel}</span>
+          <span className="text-sky-300/75">{xpPct}%</span>
+        </span>
+
+        <span
+          title={`Obro‘: ${reputation}`}
+          className="font-mono-num inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-[#1c150c]/75 px-2 py-0.5 font-bold text-amber-200 backdrop-blur-md"
+        >
+          <span>★</span>
+          <span>{reputation}</span>
+        </span>
       </div>
     </header>
   );

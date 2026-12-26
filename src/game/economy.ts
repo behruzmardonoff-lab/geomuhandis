@@ -107,7 +107,7 @@ export function getResistanceProfile(state: GameState): ResistanceProfile {
     rockHardness: Number(Math.min(1.85, 1.0 + scaleIndex * 0.07).toFixed(2)),
     wageEnergyMult: Number(Math.min(1.7, 1.0 + scaleIndex * 0.055).toFixed(2)),
     breakdownRiskPerCycle: Math.min(0.68, Math.max(0.18, 0.24 + scaleIndex * 0.03 - state.mechanicCount * 0.04)),
-    minQaqcAccuracy: Number(Math.min(97.5, 94.0 + scaleIndex * 0.35).toFixed(1)),
+    minQaqcAccuracy: Number(Math.min(96.5, 72.0 + scaleIndex * 1.4).toFixed(1)),
   };
 }
 
@@ -223,12 +223,12 @@ export function createInitialContracts(): ContractItem[] {
     {
       id: 'c-accuracy-1',
       kind: 'high_accuracy',
-      title: 'Lab QA/QC aniqligini 94.5%+ ga yetkazing',
+      title: 'Lab QA/QC aniqligini 78%+ ga yetkazing',
       target: 1,
       progress: 0,
-      rewardCash: 360,
-      rewardRep: 5,
-      minAccuracy: 94.5,
+      rewardCash: 420,
+      rewardRep: 8,
+      minAccuracy: 78.0,
       claimed: false,
     },
     {
@@ -237,8 +237,8 @@ export function createInitialContracts(): ContractItem[] {
       title: 'Omborda 1 ta Arbitraj tekshiruvidan o‘ting',
       target: 1,
       progress: 0,
-      rewardCash: 380,
-      rewardRep: 7,
+      rewardCash: 450,
+      rewardRep: 10,
       claimed: false,
     },
   ];
@@ -246,7 +246,7 @@ export function createInitialContracts(): ContractItem[] {
 
 export function createNextContract(tier: number, unlockedMinesCount: number): ContractItem {
   const id = `c-${Date.now()}-${tier}`;
-  const scale = 1 + tier * 0.28;
+  const scale = 1 + tier * 0.32;
 
   if (unlockedMinesCount < 2 && tier % 3 === 1) {
     return {
@@ -255,36 +255,36 @@ export function createNextContract(tier: number, unlockedMinesCount: number): Co
       title: 'Razvedka orqali Mis yoki Temir konini oching',
       target: 1,
       progress: 0,
-      rewardCash: Math.round(920 * scale),
-      rewardRep: 14,
+      rewardCash: Math.round(1400 * scale),
+      rewardRep: 18,
       claimed: false,
     };
   }
 
   const pick = tier % 4;
   if (pick === 0) {
-    const target = 4 + Math.min(10, Math.floor(tier * 1.5));
+    const target = 4 + Math.min(12, Math.floor(tier * 1.5));
     return {
       id,
       kind: 'analyze_batches',
       title: `${target} ta kimyoviy tahlil partiyasini topshiring`,
       target,
       progress: 0,
-      rewardCash: Math.round(460 * scale),
-      rewardRep: 6 + Math.min(10, tier),
+      rewardCash: Math.round(520 * scale),
+      rewardRep: 8 + Math.min(12, tier * 2),
       claimed: false,
     };
   }
   if (pick === 1) {
-    const minAcc = Number(Math.min(97.5, 94.8 + tier * 0.4).toFixed(1));
+    const minAcc = Number(Math.min(96.0, 80.0 + tier * 1.5).toFixed(1));
     return {
       id,
       kind: 'high_accuracy',
       title: `Laboratoriyada ${minAcc}%+ aniqlik qayd eting`,
       target: 1,
       progress: 0,
-      rewardCash: Math.round(400 * scale),
-      rewardRep: 6 + Math.min(8, tier),
+      rewardCash: Math.round(480 * scale),
+      rewardRep: 8 + Math.min(10, tier * 2),
       minAccuracy: minAcc,
       claimed: false,
     };

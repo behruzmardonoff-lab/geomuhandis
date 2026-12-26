@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { isComplexRoomUnlocked, LOCKED_BAY_CATALOG } from '../game/bays';
 import { SHIFT_DURATION_SECONDS } from '../game/economy';
-import { formatMoney, MAX_VISIBLE_TRUCKS } from '../game/state';
+import { formatMoney, isOmborFull, MAX_VISIBLE_TRUCKS } from '../game/state';
+import { evaluateUnlockConditions, getBayUnlockTargetId } from '../game/unlockRules';
 import type { ComplexRoomId, ExpandableBayId, GameState, StageId } from '../game/types';
 import { buildKesishInterior } from './builders/kesishBuilder';
 import {
@@ -755,7 +756,10 @@ export function ComplexScene({
       if (lockedInfo) {
         const lockGroup = new THREE.Group();
         const costText = formatMoney(lockedInfo.cost);
-        const initAfford = propsRef.current.state.cash >= lockedInfo.cost;
+        const initTarget = getBayUnlockTargetId(def.id);
+        const initAfford = initTarget
+          ? evaluateUnlockConditions(propsRef.current.state, initTarget).allMet
+          : propsRef.current.state.cash >= lockedInfo.cost;
         const decalTex = createLockedPriceFloorTexture(disposableTextures, costText, initAfford);
 
         const decalSize = Math.min(def.w, def.d) * 0.76;
@@ -1779,17 +1783,22 @@ export function ComplexScene({
           lockObj.group.visible = !unlocked;
           if (!unlocked) {
             const info = LOCKED_BAY_CATALOG[def.id];
-            const canAfford = info ? currState.cash >= info.cost : false;
-            if (canAfford !== lockObj.lastAffordable) {
-              lockObj.lastAffordable = canAfford;
+            const bayTarget = getBayUnlockTargetId(def.id);
+            const canUnlock = bayTarget
+              ? evaluateUnlockConditions(currState, bayTarget).allMet
+              : info
+                ? currState.cash >= info.cost
+                : false;
+            if (canUnlock !== lockObj.lastAffordable) {
+              lockObj.lastAffordable = canUnlock;
               const nextTex = createLockedPriceFloorTexture(
                 disposableTextures,
                 lockObj.costText,
-                canAfford
+                canUnlock
               );
               lockObj.decalMat.map = nextTex;
               lockObj.decalMat.needsUpdate = true;
-              lockObj.padlockBodyMat.color.set(canAfford ? '#6ee7b7' : '#e2e8f0');
+              lockObj.padlockBodyMat.color.set(canUnlock ? '#6ee7b7' : '#e2e8f0');
             }
           }
         }
@@ -1913,6 +1922,8 @@ export function ComplexScene({
       });
 
       // 5. Animate Front Street Haul Trucks Arriving at YUK QABUL Dock & Returning to Konlar
+      const omborFull = isOmborFull(currState);
+      const truckThrottle = omborFull ? 0.28 : 1.0;
       const activeTruckCount = Math.min(MAX_VISIBLE_TRUCKS, Math.max(1, currState.truckCount));
       roadTrucks.forEach((tr, idx) => {
         const visible = idx < activeTruckCount;
@@ -1920,11 +1931,18 @@ export function ComplexScene({
         if (!visible) return;
 
         if (tr.dockPause > 0) {
-          tr.dockPause -= dt * boostMult;
+          tr.dockPause -= dt * boostMult * truckThrottle;
           return;
         }
 
         if (tr.dir === 1 && !tr.unloadedThisTrip && Math.abs(tr.x - 0.0) < 0.18) {
+          if (omborFull) {
+            // Queue visibly at dock when Ombor is full instead of unloading free cash
+            tr.dockPause = 0.7;
+            const pt = projectToScreen(dockPopupWorld);
+            propsRef.current.onKonProduced(pt.x, pt.y);
+            return;
+          }
           tr.unloadedThisTrip = true;
           tr.dockPause = 0.9;
           tr.cargoCrate.visible = false;
@@ -1935,7 +1953,7 @@ export function ComplexScene({
           return;
         }
 
-        tr.x += tr.dir * tr.speed * boostMult * dt;
+        tr.x += tr.dir * tr.speed * boostMult * truckThrottle * dt;
         if (tr.dir === 1 && tr.x > 12.8) {
           tr.x = -12.8;
           tr.unloadedThisTrip = false;
@@ -1947,7 +1965,7 @@ export function ComplexScene({
 
         tr.group.position.x = tr.x;
         tr.wheels.forEach((wh) => {
-          wh.rotation.z -= dt * 8 * boostMult;
+          wh.rotation.z -= dt * 8 * boostMult * truckThrottle;
         });
       });
 
@@ -2027,25 +2045,28 @@ export function ComplexScene({
       });
 
       const konRate =
-        (0.22 + (currState.rigCount - 1) * 0.09) *
-        (1 + (currState.unlockedMines.length - 1) * 0.28) *
-        boostMult;
+        (0.2 + (currState.rigCount - 1) * 0.06) *
+        (1 + (currState.unlockedMines.length - 1) * 0.2) *
+        boostMult *
+        truckThrottle;
       fallbackDeliveryTimer -= dt * konRate;
       if (fallbackDeliveryTimer <= 0) {
-        fallbackDeliveryTimer = 2.5;
-        const pt = projectToScreen(dockPopupWorld);
-        propsRef.current.onKonProduced(pt.x, pt.y);
+        fallbackDeliveryTimer = 2.8;
+        if (!omborFull) {
+          const pt = projectToScreen(dockPopupWorld);
+          propsRef.current.onKonProduced(pt.x, pt.y);
+        }
       }
 
-      // 6. Indoor Pipeline Production Timers (Slot-Scaled!)
-      const kesishMult = 1.0 + Math.max(0, currState.sawSlots - 1) * 0.42;
+      // 6. Indoor Pipeline Production Timers (Gentler level scaling so slots & bottlenecks matter!)
+      const kesishMult = 1.0 + Math.max(0, currState.sawSlots - 1) * 0.36;
       const kesishSpeed =
-        (0.26 + (currState.upgrades.saw - 1) * 0.05 + (currState.upgrades.oven - 1) * 0.05) *
+        (0.24 + (currState.upgrades.saw - 1) * 0.032 + (currState.upgrades.oven - 1) * 0.032) *
         kesishMult *
         boostMult;
       kesishTimer -= dt * kesishSpeed;
       if (kesishTimer <= 0) {
-        kesishTimer = 1.85;
+        kesishTimer = 2.0;
         const pick = INDOOR_ROOMS.find((r) => r.id === 'kesish_1') ?? INDOOR_ROOMS[0];
         const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onKesishProduced(pt.x, pt.y);
@@ -2053,15 +2074,15 @@ export function ComplexScene({
 
       const mayMult =
         1.0 +
-        Math.max(0, currState.crusherSlots - 1) * 0.32 +
-        Math.max(0, currState.pulverizerSlots - 1) * 0.32;
+        Math.max(0, currState.crusherSlots - 1) * 0.28 +
+        Math.max(0, currState.pulverizerSlots - 1) * 0.28;
       const maySpeed =
-        (0.24 + (currState.upgrades.crusher - 1) * 0.05 + (currState.upgrades.pulverizer - 1) * 0.06) *
+        (0.22 + (currState.upgrades.crusher - 1) * 0.032 + (currState.upgrades.pulverizer - 1) * 0.035) *
         mayMult *
         boostMult;
       maydalashTimer -= dt * maySpeed;
       if (maydalashTimer <= 0) {
-        maydalashTimer = 1.95;
+        maydalashTimer = 2.1;
         const pick = INDOOR_ROOMS.find((r) => r.id === 'maydalash_1') ?? INDOOR_ROOMS[2];
         const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onMaydalashProduced(pt.x, pt.y);
@@ -2069,18 +2090,18 @@ export function ComplexScene({
 
       const labMult =
         1.0 +
-        Math.max(0, currState.furnaceSlots - 1) * 0.36 +
-        Math.max(0, currState.analyzerSlots - 1) * 0.42;
+        Math.max(0, currState.furnaceSlots - 1) * 0.32 +
+        Math.max(0, currState.analyzerSlots - 1) * 0.36;
       const labSpeed =
-        (0.22 +
-          (currState.furnaceLevel - 1) * 0.04 +
-          (currState.qaqcLevel - 1) * 0.04 +
-          (currState.analyzerLevel - 1) * 0.06) *
+        (0.2 +
+          (currState.furnaceLevel - 1) * 0.028 +
+          (currState.qaqcLevel - 1) * 0.025 +
+          (currState.analyzerLevel - 1) * 0.036) *
         labMult *
         boostMult;
       labTimer -= dt * labSpeed;
       if (labTimer <= 0) {
-        labTimer = 2.15;
+        labTimer = 2.25;
         const targetLabId: ComplexRoomId = Math.random() < 0.35 ? 'lab_eritish' : 'lab_tahlil';
         const pick = INDOOR_ROOMS.find((r) => r.id === targetLabId) ?? INDOOR_ROOMS[6];
         const pt = projectToScreen(pick.popupWorld);
