@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   formatMoney,
   getAnalyzerUpgradeCost,
@@ -23,6 +24,7 @@ import type { ExplorationState, StageId } from '../game/types';
 
 interface BottomBarProps {
   activeStage: StageId;
+  topStrip?: ReactNode;
   cash: number;
   sawLevel: number;
   ovenLevel: number;
@@ -68,6 +70,7 @@ interface BottomBarProps {
 
 export function BottomBar({
   activeStage,
+  topStrip,
   cash,
   sawLevel,
   ovenLevel,
@@ -156,7 +159,8 @@ export function BottomBar({
         : 'Qidiruv';
 
   return (
-    <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-2 pb-3 sm:px-4 sm:pb-4">
+    <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2.5 px-2 pb-3 sm:gap-3 sm:px-4 sm:pb-4">
+      {topStrip && <div className="pointer-events-auto flex justify-center">{topStrip}</div>}
       <div
         className={`hud-glass pointer-events-auto grid w-full max-w-xl gap-1 rounded-2xl p-1.5 sm:grid-cols-4 sm:gap-2 sm:p-2 ${gridColsClass}`}
       >
@@ -265,7 +269,7 @@ export function BottomBar({
                 </svg>
                 <span className="truncate">Burg‘u +</span>
               </div>
-              <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-amber-200">
+              <span className="font-mono-num mt-0.5 whitespace-nowrap text-[10px] font-semibold text-amber-200">
                 {isRigSlotsMax
                   ? `${rigSlots}/${MAX_RIG_SLOTS} Maks`
                   : `${rigSlots}/${MAX_RIG_SLOTS} · ${formatMoney(rigSlotCost)}`}
@@ -287,7 +291,7 @@ export function BottomBar({
                 </svg>
                 <span className="truncate">Burg‘u D+</span>
               </div>
-              <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-amber-300/95">
+              <span className="font-mono-num mt-0.5 whitespace-nowrap text-[10px] font-semibold text-amber-300/95">
                 {rigLevel >= 5 ? `D${rigLevel}★` : rigLevel >= 3 ? `D${rigLevel}◆` : `D${rigLevel}`} ·{' '}
                 {formatMoney(rigLevelCost)}
               </span>
@@ -307,7 +311,7 @@ export function BottomBar({
                 </svg>
                 <span className="truncate">Markirovka</span>
               </div>
-              <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-orange-300/95">
+              <span className="font-mono-num mt-0.5 whitespace-nowrap text-[10px] font-semibold text-orange-300/95">
                 D{markingLevel} · {formatMoney(markingCost)}
               </span>
             </button>
@@ -327,7 +331,7 @@ export function BottomBar({
                 </svg>
                 <span>Ishchi +</span>
               </div>
-              <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-sky-200/90">
+              <span className="font-mono-num mt-0.5 whitespace-nowrap text-[10px] font-semibold text-sky-200/90">
                 {isKonWorkersMax
                   ? `${konWorkerCount} (Maks)`
                   : `${konWorkerCount} · ${formatMoney(konWorkerCost)}`}

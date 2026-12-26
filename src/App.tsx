@@ -1724,16 +1724,16 @@ export function App() {
               )}
             </>
           ) : (
-            <>
-              {/* Outdoor Konlar Fast-Action Utility Strip (2× Tezlik + Razvedka + Mini-o‘yin) */}
-              <div className="pointer-events-none fixed inset-x-0 bottom-[80px] z-20 flex justify-center px-2 sm:bottom-[90px]">
-                <div className="pointer-events-auto flex items-center gap-1.5">
+            <BottomBar
+              activeStage="kon"
+              topStrip={
+                <div className="flex items-center gap-1.5">
                   <button
                     id="btn-kon-boost"
                     type="button"
                     disabled={state.boostRemaining > 0}
                     onClick={handleActivateBoost}
-                    className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:px-3 sm:text-xs ${
+                    className={`flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:px-3 sm:text-xs ${
                       state.boostRemaining > 0
                         ? 'hud-btn-boost-active text-amber-50'
                         : 'hud-glass text-amber-200 hover:border-amber-300/75'
@@ -1753,7 +1753,7 @@ export function App() {
                       setRazvedkaTargetMine(null);
                       setRazvedkaOpen(true);
                     }}
-                    className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:px-3 sm:text-xs ${
+                    className={`flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:px-3 sm:text-xs ${
                       state.explorationState.status === 'discovered'
                         ? 'hud-btn-arbitration text-amber-50'
                         : 'hud-glass text-sky-200 hover:border-sky-300/75'
@@ -1771,7 +1771,7 @@ export function App() {
                     id="btn-open-minigame"
                     type="button"
                     onClick={() => handleOpenMiniGameForStage('kon')}
-                    className="hud-glass flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:px-3 sm:text-xs"
+                    className="hud-glass flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:px-3 sm:text-xs"
                   >
                     <span>🎮 Mini-o‘yin</span>
                     {state.bonusRewardRemaining > 0 && (
@@ -1779,56 +1779,52 @@ export function App() {
                     )}
                   </button>
                 </div>
-              </div>
-
-              <BottomBar
-                activeStage="kon"
-                cash={state.cash}
-                sawLevel={state.upgrades.saw}
-                ovenLevel={state.upgrades.oven}
-                workerCount={state.upgrades.workers}
-                crusherLevel={state.upgrades.crusher}
-                pulverizerLevel={state.upgrades.pulverizer}
-                maydalashWorkerCount={state.upgrades.maydalashWorkers}
-                shelfLevel={state.shelfLevel}
-                omborWorkerCount={state.upgrades.omborWorkers}
-                arbitrationPending={state.arbitrationPending}
-                arbitrationCooldown={state.arbitrationCooldown}
-                qaqcLevel={state.qaqcLevel}
-                analyzerLevel={state.analyzerLevel}
-                labWorkerCount={state.upgrades.labWorkers}
-                rigSlots={state.rigSlots}
-                rigLevel={state.rigLevel}
-                markingLevel={state.markingLevel}
-                konWorkerCount={state.upgrades.konWorkers}
-                truckCount={state.truckCount}
-                explorationState={state.explorationState}
-                boostRemaining={state.boostRemaining}
-                onActivateBoost={handleActivateBoost}
-                onUpgradeSaw={handleUpgradeSaw}
-                onUpgradeOven={handleUpgradeOven}
-                onAddWorker={handleAddWorker}
-                onUpgradeCrusher={handleUpgradeCrusher}
-                onUpgradePulverizer={handleUpgradePulverizer}
-                onAddMaydalashWorker={handleAddMaydalashWorker}
-                onUpgradeShelf={handleUpgradeShelf}
-                onTriggerArbitration={() => handleRunArbitration()}
-                onAddOmborWorker={handleAddOmborWorker}
-                onUpgradeQaqc={handleUpgradeQaqc}
-                onUpgradeAnalyzer={handleUpgradeAnalyzer}
-                onAddLabWorker={handleAddLabWorker}
-                onBuyRigSlot={handleBuyRigSlot}
-                onUpgradeRig={handleUpgradeRig}
-                onUpgradeMarking={handleUpgradeMarking}
-                onAddKonWorker={handleAddKonWorker}
-                onBuyTruck={handleBuyTruck}
-                onOpenRazvedka={() => {
-                  setRazvedkaTargetMine(null);
-                  setRazvedkaOpen(true);
-                }}
-                onGoToOmbor={() => handleSelectStage('majmua')}
-              />
-            </>
+              }
+              cash={state.cash}
+              sawLevel={state.upgrades.saw}
+              ovenLevel={state.upgrades.oven}
+              workerCount={state.upgrades.workers}
+              crusherLevel={state.upgrades.crusher}
+              pulverizerLevel={state.upgrades.pulverizer}
+              maydalashWorkerCount={state.upgrades.maydalashWorkers}
+              shelfLevel={state.shelfLevel}
+              omborWorkerCount={state.upgrades.omborWorkers}
+              arbitrationPending={state.arbitrationPending}
+              arbitrationCooldown={state.arbitrationCooldown}
+              qaqcLevel={state.qaqcLevel}
+              analyzerLevel={state.analyzerLevel}
+              labWorkerCount={state.upgrades.labWorkers}
+              rigSlots={state.rigSlots}
+              rigLevel={state.rigLevel}
+              markingLevel={state.markingLevel}
+              konWorkerCount={state.upgrades.konWorkers}
+              truckCount={state.truckCount}
+              explorationState={state.explorationState}
+              boostRemaining={state.boostRemaining}
+              onActivateBoost={handleActivateBoost}
+              onUpgradeSaw={handleUpgradeSaw}
+              onUpgradeOven={handleUpgradeOven}
+              onAddWorker={handleAddWorker}
+              onUpgradeCrusher={handleUpgradeCrusher}
+              onUpgradePulverizer={handleUpgradePulverizer}
+              onAddMaydalashWorker={handleAddMaydalashWorker}
+              onUpgradeShelf={handleUpgradeShelf}
+              onTriggerArbitration={() => handleRunArbitration()}
+              onAddOmborWorker={handleAddOmborWorker}
+              onUpgradeQaqc={handleUpgradeQaqc}
+              onUpgradeAnalyzer={handleUpgradeAnalyzer}
+              onAddLabWorker={handleAddLabWorker}
+              onBuyRigSlot={handleBuyRigSlot}
+              onUpgradeRig={handleUpgradeRig}
+              onUpgradeMarking={handleUpgradeMarking}
+              onAddKonWorker={handleAddKonWorker}
+              onBuyTruck={handleBuyTruck}
+              onOpenRazvedka={() => {
+                setRazvedkaTargetMine(null);
+                setRazvedkaOpen(true);
+              }}
+              onGoToOmbor={() => handleSelectStage('majmua')}
+            />
           )}
         </>
       )}

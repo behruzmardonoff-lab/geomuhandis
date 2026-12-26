@@ -75,7 +75,7 @@ interface QuarryTruckActor {
   cargoBoxes: THREE.Mesh[];
   mode: 'shuttle' | 'parked';
   x: number;
-  phase: 'entering' | 'loading' | 'departing';
+  phase: 'entering' | 'loading' | 'departing' | 'returning';
   pauseTimer: number;
   speed: number;
   loaded: boolean;
@@ -110,45 +110,90 @@ interface TerraceZoneHandle {
   worldCenter: THREE.Vector3;
 }
 
-function createDesertQuarryTexture(disposables: THREE.Texture[]): THREE.CanvasTexture {
+function createDesertQuarryTexture(
+  disposables: THREE.Texture[],
+  biome: MineType = 'oltin'
+): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Warm sunlit sandstone desert floor (#c89e6e)
-  ctx.fillStyle = '#c89e6e';
+  const palette =
+    biome === 'mis'
+      ? {
+          base: '#b86c4b',
+          patchA: 'rgba(218, 134, 92, 0.28)',
+          patchB: 'rgba(130, 58, 38, 0.24)',
+          speckA: '245, 198, 162',
+          speckB: '92, 42, 28',
+          streak: 'rgba(45, 212, 191, 0.22)',
+          arc: 'rgba(116, 52, 34, 0.24)',
+          seed: 6143,
+        }
+      : biome === 'temir'
+        ? {
+            base: '#68737f',
+            patchA: 'rgba(128, 140, 152, 0.25)',
+            patchB: 'rgba(72, 82, 94, 0.28)',
+            speckA: '198, 212, 224',
+            speckB: '46, 52, 60',
+            streak: 'rgba(148, 78, 52, 0.24)',
+            arc: 'rgba(54, 62, 72, 0.28)',
+            seed: 9377,
+          }
+        : {
+            base: '#c9a06e',
+            patchA: 'rgba(232, 196, 142, 0.28)',
+            patchB: 'rgba(150, 110, 70, 0.22)',
+            speckA: '252, 232, 194',
+            speckB: '102, 72, 44',
+            streak: 'rgba(245, 184, 46, 0.14)',
+            arc: 'rgba(134, 96, 58, 0.2)',
+            seed: 4219,
+          };
+
+  ctx.fillStyle = palette.base;
   ctx.fillRect(0, 0, size, size);
 
-  let seed = 4219;
+  let seed = palette.seed;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
-  // Warm ochre and dusty cream patches
   for (let i = 0; i < 48; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const r = 16 + rand() * 54;
-    ctx.fillStyle = rand() > 0.45 ? 'rgba(224, 188, 138, 0.28)' : 'rgba(148, 110, 72, 0.22)';
+    ctx.fillStyle = rand() > 0.45 ? palette.patchA : palette.patchB;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Fine sandstone gravel speckles
+  // Subtle mineral dust streaks (verdigris for Mis, rust-iron for Temir, gold silt for Oltin)
+  for (let i = 0; i < 12; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 24 + rand() * 56;
+    ctx.fillStyle = palette.streak;
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, 7 + rand() * 10, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fine gravel speckles
   for (let i = 0; i < 5200; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const a = 0.05 + rand() * 0.1;
-    ctx.fillStyle = rand() > 0.5 ? `rgba(250, 228, 192, ${a})` : `rgba(98, 69, 44, ${a})`;
+    ctx.fillStyle = rand() > 0.5 ? `rgba(${palette.speckA}, ${a})` : `rgba(${palette.speckB}, ${a})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Subtle graded quarry terrace lines
-  ctx.strokeStyle = 'rgba(130, 94, 58, 0.2)';
+  ctx.strokeStyle = palette.arc;
   ctx.lineWidth = 8;
   ctx.beginPath();
   ctx.moveTo(24, 380);
@@ -165,31 +210,64 @@ function createDesertQuarryTexture(disposables: THREE.Texture[]): THREE.CanvasTe
   return tex;
 }
 
-function createDirtRoadTexture(disposables: THREE.Texture[]): THREE.CanvasTexture {
+function createDirtRoadTexture(
+  disposables: THREE.Texture[],
+  biome: MineType = 'oltin'
+): THREE.CanvasTexture {
   const w = 512;
-  const h = 128;
+  const h = 160;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#a47d54';
+  const roadPalette =
+    biome === 'mis'
+      ? {
+          base: '#945238',
+          edge: '#ac674a',
+          rut: 'rgba(104, 46, 28, 0.42)',
+          line: 'rgba(248, 178, 86, 0.62)',
+          speckA: '236, 178, 144',
+          speckB: '76, 36, 24',
+        }
+      : biome === 'temir'
+        ? {
+            base: '#4f5964',
+            edge: '#636e7b',
+            rut: 'rgba(38, 44, 52, 0.48)',
+            line: 'rgba(226, 232, 240, 0.58)',
+            speckA: '188, 200, 212',
+            speckB: '32, 38, 44',
+          }
+        : {
+            base: '#a47d54',
+            edge: '#bd966a',
+            rut: 'rgba(116, 84, 52, 0.42)',
+            line: 'rgba(245, 194, 78, 0.62)',
+            speckA: '240, 212, 174',
+            speckB: '84, 58, 36',
+          };
+
+  ctx.fillStyle = roadPalette.base;
   ctx.fillRect(0, 0, w, h);
 
   // Compacted dust edges
-  ctx.fillStyle = '#ba9368';
-  ctx.fillRect(0, 0, w, 14);
-  ctx.fillRect(0, h - 14, w, 14);
+  ctx.fillStyle = roadPalette.edge;
+  ctx.fillRect(0, 0, w, 12);
+  ctx.fillRect(0, h - 12, w, 12);
 
-  // Dual tire ruts
-  ctx.fillStyle = 'rgba(116, 84, 52, 0.42)';
-  ctx.fillRect(0, 28, w, 18);
-  ctx.fillRect(0, h - 46, w, 18);
+  // Two distinct lanes: North outbound lane ruts + South inbound lane ruts
+  ctx.fillStyle = roadPalette.rut;
+  ctx.fillRect(0, 24, w, 14);
+  ctx.fillRect(0, 50, w, 14);
+  ctx.fillRect(0, h - 64, w, 14);
+  ctx.fillRect(0, h - 38, w, 14);
 
-  // Subtle central dusty ridge & safety dashes
-  ctx.strokeStyle = 'rgba(245, 194, 78, 0.48)';
-  ctx.lineWidth = 4;
-  ctx.setLineDash([28, 22]);
+  // Crisp dashed center divider between outbound (+X) & inbound (-X) lanes
+  ctx.strokeStyle = roadPalette.line;
+  ctx.lineWidth = 5;
+  ctx.setLineDash([30, 20]);
   ctx.beginPath();
   ctx.moveTo(0, h / 2);
   ctx.lineTo(w, h / 2);
@@ -201,8 +279,11 @@ function createDirtRoadTexture(disposables: THREE.Texture[]): THREE.CanvasTextur
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 1200; i++) {
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(240, 212, 174, 0.14)' : 'rgba(84, 58, 36, 0.14)';
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle =
+      rand() > 0.5
+        ? `rgba(${roadPalette.speckA}, 0.14)`
+        : `rgba(${roadPalette.speckB}, 0.14)`;
     ctx.fillRect(rand() * w, rand() * h, 2, 2);
   }
 
@@ -988,20 +1069,37 @@ export function KonScene({
     sunLight.shadow.normalBias = 0.035;
     scene.add(sunLight);
 
-    // --- Procedural Matte Palette Materials ---
-    const dirtTex = createDesertQuarryTexture(disposableTextures);
-    const roadTex = createDirtRoadTexture(disposableTextures);
+    // --- Procedural Matte Palette Materials (Biome-Aware) ---
+    const biomeDirtTex: Record<MineType, THREE.CanvasTexture> = {
+      oltin: createDesertQuarryTexture(disposableTextures, 'oltin'),
+      mis: createDesertQuarryTexture(disposableTextures, 'mis'),
+      temir: createDesertQuarryTexture(disposableTextures, 'temir'),
+    };
+    const biomeRoadTex: Record<MineType, THREE.CanvasTexture> = {
+      oltin: createDirtRoadTexture(disposableTextures, 'oltin'),
+      mis: createDirtRoadTexture(disposableTextures, 'mis'),
+      temir: createDirtRoadTexture(disposableTextures, 'temir'),
+    };
     const mapBoardTex = createGeoMapBoardTexture(disposableTextures);
     const signTex = createRoadSignTexture(disposableTextures);
 
-    const sandPadMat = new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 0.94, metalness: 0.02 });
-    const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92, metalness: 0.02 });
+    const sandPadMat = new THREE.MeshStandardMaterial({
+      map: biomeDirtTex.oltin,
+      roughness: 0.94,
+      metalness: 0.02,
+    });
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: biomeRoadTex.oltin,
+      roughness: 0.92,
+      metalness: 0.02,
+    });
     const sandstoneMat = new THREE.MeshStandardMaterial({ color: 0xc69b6c, roughness: 0.92, metalness: 0.02 });
     const sandstoneLightMat = new THREE.MeshStandardMaterial({ color: 0xd6b084, roughness: 0.9, metalness: 0.02 });
     const cliffMat = new THREE.MeshStandardMaterial({ color: 0x94704c, roughness: 0.94, metalness: 0.03 });
     const cliffDarkMat = new THREE.MeshStandardMaterial({ color: 0x705439, roughness: 0.94, metalness: 0.04 });
     const lockedPadMat = new THREE.MeshStandardMaterial({ color: 0x4b4239, roughness: 0.92 });
     const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf7b724, roughness: 0.38, metalness: 0.14 });
+    const hazardTrimMat = new THREE.MeshStandardMaterial({ color: 0xf5b82e, roughness: 0.45, metalness: 0.16 });
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x55606e, roughness: 0.54, metalness: 0.28 });
     const gunmetalMat = new THREE.MeshStandardMaterial({ color: 0x3b444f, roughness: 0.52, metalness: 0.32 });
     const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdce4ec, roughness: 0.25, metalness: 0.65 });
@@ -1024,7 +1122,8 @@ export function KonScene({
     const canopyMat = new THREE.MeshStandardMaterial({ color: 0xf2e6ce, roughness: 0.86, metalness: 0.02 });
     const brassTrimMat = new THREE.MeshStandardMaterial({ color: 0xd8a647, roughness: 0.42, metalness: 0.45 });
     const rockCoreMat = new THREE.MeshStandardMaterial({ color: 0x6e7378, roughness: 0.9 });
-    const scrubMat = new THREE.MeshStandardMaterial({ color: 0x6e8e54, roughness: 0.92 });
+    const scrubMat = new THREE.MeshStandardMaterial({ color: 0x7a9652, roughness: 0.92 });
+    const dryShrubMat = new THREE.MeshStandardMaterial({ color: 0xa69450, roughness: 0.94 });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x7ec4ef,
       emissive: 0x38bdf8,
@@ -1053,7 +1152,7 @@ export function KonScene({
     });
     const hitboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
-    // Mine-specific ore vein/pile materials (Oltin / Mis / Temir)
+    // Mine-specific ore vein/pile & biome prop materials (Oltin / Mis / Temir)
     const goldOreMat = new THREE.MeshStandardMaterial({
       color: 0xf5b82e,
       emissive: 0xd97706,
@@ -1070,8 +1169,24 @@ export function KonScene({
     });
     const copperPatinaMat = new THREE.MeshStandardMaterial({
       color: 0x2dd4bf,
-      roughness: 0.65,
-      metalness: 0.15,
+      emissive: 0x0f766e,
+      emissiveIntensity: 0.25,
+      roughness: 0.55,
+      metalness: 0.18,
+    });
+    const copperPipeMat = new THREE.MeshStandardMaterial({
+      color: 0xd96b27,
+      roughness: 0.34,
+      metalness: 0.62,
+    });
+    const leachWaterMat = new THREE.MeshStandardMaterial({
+      color: 0x22d3ee,
+      emissive: 0x0d9488,
+      emissiveIntensity: 0.55,
+      roughness: 0.14,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.88,
     });
     const ironOreMat = new THREE.MeshStandardMaterial({
       color: 0x7da6c7,
@@ -1079,6 +1194,16 @@ export function KonScene({
       emissiveIntensity: 0.32,
       roughness: 0.34,
       metalness: 0.58,
+    });
+    const rustIronMat = new THREE.MeshStandardMaterial({
+      color: 0x8e4b34,
+      roughness: 0.82,
+      metalness: 0.26,
+    });
+    const darkMagnetiteMat = new THREE.MeshStandardMaterial({
+      color: 0x3c4754,
+      roughness: 0.45,
+      metalness: 0.55,
     });
     const activeOreVeinMat = new THREE.MeshStandardMaterial({
       color: 0xf5b82e,
@@ -1100,7 +1225,7 @@ export function KonScene({
 
     // --- 1. Rich Open-Pit Terraced Quarry Island ---
     const padW = 16.4;
-    const padD = 13.6;
+    const padD = 13.8;
     const groundSlab = new THREE.Mesh(new THREE.BoxGeometry(padW, 0.76, padD), [
       cliffMat,
       cliffMat,
@@ -1109,7 +1234,7 @@ export function KonScene({
       cliffMat,
       cliffMat,
     ]);
-    groundSlab.position.set(0, -0.38, 0);
+    groundSlab.position.set(0, -0.38, 0.1);
     groundSlab.receiveShadow = true;
     scene.add(groundSlab);
 
@@ -1117,7 +1242,7 @@ export function KonScene({
       new THREE.BoxGeometry(padW + 0.3, 0.28, padD + 0.3),
       cliffDarkMat
     );
-    bedrockLip.position.set(0, -0.9, 0);
+    bedrockLip.position.set(0, -0.9, 0.1);
     scene.add(bedrockLip);
 
     // Helper to place stepped sandstone terrace benches
@@ -1144,7 +1269,7 @@ export function KonScene({
     addTerraceBlock(-2.6, 2.55, -6.2, 6.4, 1.05, 1.0, cliffDarkMat);
     addTerraceBlock(3.2, 2.38, -6.15, 5.2, 0.92, 1.0, cliffMat);
 
-    // Left stepped ridge framing the Mis terrace & west edge
+    // Left stepped ridge framing the west edge
     addTerraceBlock(-7.15, 0.5, 0.65, 1.85, 1.0, 8.6, sandstoneMat);
     addTerraceBlock(-7.6, 1.42, -1.0, 1.0, 1.05, 6.4, cliffMat);
 
@@ -1169,17 +1294,17 @@ export function KonScene({
 
     // Mined ore mound beside the active drill pit
     const orePileGroup = new THREE.Group();
-    orePileGroup.position.set(-4.95, 0, 2.8);
-    const oreBase = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.65, 7), cliffMat);
-    oreBase.position.y = 0.32;
+    orePileGroup.position.set(-4.85, 0, 2.55);
+    const oreBase = new THREE.Mesh(new THREE.ConeGeometry(0.88, 0.62, 7), cliffMat);
+    oreBase.position.y = 0.31;
     oreBase.castShadow = true;
     oreBase.receiveShadow = true;
     orePileGroup.add(oreBase);
     for (const [nx, ny, nz, sc] of [
-      [-0.32, 0.25, 0.36, 0.75],
-      [0.35, 0.22, 0.24, 0.7],
-      [0.05, 0.56, 0.08, 0.65],
-      [-0.2, 0.4, -0.25, 0.6],
+      [-0.3, 0.24, 0.32, 0.72],
+      [0.32, 0.2, 0.22, 0.68],
+      [0.05, 0.52, 0.08, 0.62],
+      [-0.18, 0.38, -0.22, 0.58],
     ]) {
       const nugget = new THREE.Mesh(veinGeo, activeOreVeinMat);
       nugget.position.set(nx, ny, nz);
@@ -1202,14 +1327,14 @@ export function KonScene({
       scene.add(gv);
     }
 
-    // Low-poly desert boulders & scrub bushes around cliff ledges
+    // Low-poly quarry boulders around cliff ledges (recolored cleanly via cliffDarkMat)
     const boulderGeo = new THREE.DodecahedronGeometry(0.38, 0);
     for (const [bx, by, bz, sc] of [
       [-7.1, 1.15, 3.8, 1.05],
       [-6.8, 2.05, -5.2, 0.9],
       [-1.4, 3.15, -6.15, 0.95],
       [4.9, 2.95, -6.1, 0.85],
-      [7.3, 0.3, -0.8, 0.95],
+      [7.4, 0.3, -1.2, 0.9],
     ]) {
       const b = new THREE.Mesh(boulderGeo, cliffDarkMat);
       b.position.set(bx, by, bz);
@@ -1217,18 +1342,298 @@ export function KonScene({
       b.castShadow = true;
       scene.add(b);
     }
+
+    // --- 1B. Distinct Biome Props Groups (Oltin / Mis / Temir) ---
+    // (A) OLTIN BIOME PROPS: Arid dry desert shrubs, bright quartz-gold outcrops, yellow/gold hazard trim
+    const oltinPropsGroup = new THREE.Group();
     const bushGeo = new THREE.DodecahedronGeometry(0.24, 0);
-    for (const [sx, sy, sz] of [
-      [-7.0, 1.1, 2.2],
-      [-4.2, 3.15, -6.1],
-      [1.8, 2.15, -5.25],
-      [6.9, 1.1, -4.4],
+    for (const [sx, sy, sz, dry] of [
+      [-7.0, 1.1, 2.2, 0],
+      [-6.7, 1.08, 0.4, 1],
+      [-4.2, 3.15, -6.1, 0],
+      [1.8, 2.15, -5.25, 1],
+      [6.9, 1.1, -4.4, 0],
+      [6.7, 0.2, -1.9, 1],
+      [-5.6, 0.2, 0.8, 1],
     ]) {
-      const bush = new THREE.Mesh(bushGeo, scrubMat);
+      const bush = new THREE.Mesh(bushGeo, dry ? dryShrubMat : scrubMat);
       bush.position.set(sx, sy, sz);
       bush.scale.set(1.25, 0.72, 1.2);
-      scene.add(bush);
+      bush.castShadow = true;
+      oltinPropsGroup.add(bush);
     }
+    // Bright quartz-gold outcrops & gold-trimmed safety bollards along pit edge
+    for (const [qx, qz] of [
+      [-5.35, -0.95],
+      [4.95, -1.85],
+      [5.55, -0.3],
+    ]) {
+      const quartzBase = new THREE.Mesh(boulderGeo, sandstoneLightMat);
+      quartzBase.position.set(qx, 0.22, qz);
+      quartzBase.scale.set(1.1, 0.65, 1.0);
+      quartzBase.castShadow = true;
+      oltinPropsGroup.add(quartzBase);
+      const goldChunk = new THREE.Mesh(veinGeo, goldOreMat);
+      goldChunk.position.set(qx + 0.14, 0.46, qz + 0.08);
+      goldChunk.scale.set(0.95, 0.75, 0.8);
+      goldChunk.castShadow = true;
+      oltinPropsGroup.add(goldChunk);
+    }
+    for (const hx of [-4.2, -1.6, 1.0, 3.6]) {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.52, 8), hazardTrimMat);
+      bollard.position.set(hx, 0.26, -2.92);
+      bollard.castShadow = true;
+      oltinPropsGroup.add(bollard);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.1, 8), gunmetalMat);
+      cap.position.set(hx, 0.46, -2.92);
+      oltinPropsGroup.add(cap);
+    }
+    scene.add(oltinPropsGroup);
+
+    // (B) MIS BIOME PROPS: Turquoise/verdigris oxidized streaks, copper leaching water basin/tanks, copper-orange industrial pipes
+    const misPropsGroup = new THREE.Group();
+    // Oxidized verdigris/turquoise mineral streaks on terracotta cliffs
+    for (const [vx, vy, vz, w, h] of [
+      [-3.6, 1.48, -4.98, 1.35, 0.75],
+      [-0.4, 1.55, -4.98, 1.6, 0.85],
+      [2.8, 1.42, -4.98, 1.25, 0.72],
+      [-6.2, 1.15, -0.8, 0.16, 0.75],
+      [-6.2, 0.95, 1.6, 0.16, 0.68],
+    ]) {
+      const streak = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.14), copperPatinaMat);
+      streak.position.set(vx, vy, vz);
+      misPropsGroup.add(streak);
+    }
+    // Leaching water basin (turquoise copper sulfate pool) on west-south quarry floor
+    const poolGroup = new THREE.Group();
+    poolGroup.position.set(-5.35, 0, 1.25);
+    const poolRim = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.26, 2.05), cliffDarkMat);
+    poolRim.position.y = 0.13;
+    poolRim.castShadow = true;
+    poolRim.receiveShadow = true;
+    poolGroup.add(poolRim);
+    const poolWater = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.22, 1.75), leachWaterMat);
+    poolWater.position.y = 0.18;
+    poolGroup.add(poolWater);
+    // Twin copper-orange cylindrical leaching tanks beside the basin
+    for (const tz of [-1.45, -2.25]) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.4, 1.25, 12), copperPipeMat);
+      tank.position.set(-0.22, 0.62, tz);
+      tank.castShadow = true;
+      poolGroup.add(tank);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.415, 0.415, 0.1, 12), steelMat);
+      band.position.set(-0.22, 0.92, tz);
+      poolGroup.add(band);
+    }
+    misPropsGroup.add(poolGroup);
+    // Copper-orange industrial pipe run along the back quarry bench + east copper sump tank
+    const mainPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 9.6, 10), copperPipeMat);
+    mainPipe.rotation.z = Math.PI / 2;
+    mainPipe.position.set(0.3, 0.42, -3.02);
+    mainPipe.castShadow = true;
+    misPropsGroup.add(mainPipe);
+    const westPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 3.8, 10), copperPipeMat);
+    westPipe.rotation.x = Math.PI / 2;
+    westPipe.position.set(-5.55, 0.42, -1.1);
+    westPipe.castShadow = true;
+    misPropsGroup.add(westPipe);
+    for (const px of [-3.8, -0.8, 2.2, 4.8]) {
+      const support = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.16), gunmetalMat);
+      support.position.set(px, 0.21, -3.02);
+      misPropsGroup.add(support);
+      const valve = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.028, 6, 12), copperPatinaMat);
+      valve.position.set(px, 0.56, -2.92);
+      misPropsGroup.add(valve);
+    }
+    const eastTank = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.52, 1.38, 12), copperPipeMat);
+    eastTank.position.set(5.4, 0.69, -1.85);
+    eastTank.castShadow = true;
+    misPropsGroup.add(eastTank);
+    const eastTankTop = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.08, 12), leachWaterMat);
+    eastTankTop.position.set(5.4, 1.39, -1.85);
+    misPropsGroup.add(eastTankTop);
+    misPropsGroup.visible = false;
+    scene.add(misPropsGroup);
+
+    // (C) TEMIR BIOME PROPS: Steel ore-cart rail tracks + parked minecart, heavy steel gantry/hopper frame, dark magnetite & rust-iron piles
+    const temirPropsGroup = new THREE.Group();
+    // Narrow-gauge steel ore-cart rail track running along west quarry bench (x = -5.45)
+    const trackX = -5.45;
+    for (const rx of [trackX - 0.32, trackX + 0.32]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 5.4), chromeMat);
+      rail.position.set(rx, 0.065, -0.05);
+      rail.castShadow = true;
+      temirPropsGroup.add(rail);
+    }
+    for (let tz = -2.5; tz <= 2.4; tz += 0.48) {
+      const sleeper = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.05, 0.13), darkOakMat);
+      sleeper.position.set(trackX, 0.025, tz);
+      sleeper.receiveShadow = true;
+      temirPropsGroup.add(sleeper);
+    }
+    // Parked heavy steel ore minecart loaded with magnetite & rust-iron ore
+    const cartGroup = new THREE.Group();
+    cartGroup.position.set(trackX, 0.08, 0.55);
+    const cartChassis = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 1.18), gunmetalMat);
+    cartChassis.position.y = 0.2;
+    cartChassis.castShadow = true;
+    cartGroup.add(cartChassis);
+    const cartTub = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.46, 1.12), steelMat);
+    cartTub.position.y = 0.48;
+    cartTub.castShadow = true;
+    cartGroup.add(cartTub);
+    const cartRim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 1.18), rustIronMat);
+    cartRim.position.y = 0.72;
+    cartGroup.add(cartRim);
+    for (const [wx, wz] of [
+      [-0.32, -0.36],
+      [0.32, -0.36],
+      [-0.32, 0.36],
+      [0.32, 0.36],
+    ]) {
+      const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 10), chromeMat);
+      cw.rotation.z = Math.PI / 2;
+      cw.position.set(wx, 0.14, wz);
+      cartGroup.add(cw);
+    }
+    for (const [ox, oy, oz, isRust] of [
+      [-0.14, 0.82, -0.18, 0],
+      [0.16, 0.84, 0.05, 1],
+      [-0.04, 0.86, 0.24, 0],
+      [0.12, 0.8, -0.22, 1],
+    ]) {
+      const ore = new THREE.Mesh(veinGeo, isRust ? rustIronMat : ironOreMat);
+      ore.position.set(ox, oy, oz);
+      ore.scale.setScalar(0.55);
+      cartGroup.add(ore);
+    }
+    temirPropsGroup.add(cartGroup);
+
+    // Heavy Steel Gantry & Ore Hopper Frame straddling the loading ramp (x = 4.15, z = 1.85)
+    const gantryGroup = new THREE.Group();
+    gantryGroup.position.set(4.15, 0, 1.85);
+    for (const gx of [-1.42, 1.42]) {
+      for (const gz of [-0.95, 0.95]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.85, 0.16), gunmetalMat);
+        leg.position.set(gx, 1.425, gz);
+        leg.castShadow = true;
+        gantryGroup.add(leg);
+      }
+      const sideTie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 2.04), steelMat);
+      sideTie.position.set(gx, 2.82, 0);
+      sideTie.castShadow = true;
+      gantryGroup.add(sideTie);
+    }
+    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.24, 0.42), steelMat);
+    crossBeam.position.set(0, 2.94, 0);
+    crossBeam.castShadow = true;
+    gantryGroup.add(crossBeam);
+    const hazardBar = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.08, 0.45), yellowMat);
+    hazardBar.position.set(0, 2.8, 0);
+    gantryGroup.add(hazardBar);
+    // Overhead steel ore hopper funnel above ramp
+    const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.34, 0.65, 4), darkMagnetiteMat);
+    hopper.rotation.y = Math.PI / 4;
+    hopper.position.set(0.62, 2.48, 0);
+    hopper.castShadow = true;
+    gantryGroup.add(hopper);
+    temirPropsGroup.add(gantryGroup);
+
+    // Dark Magnetite & Rust-Iron boulder piles along back & east quarry rim
+    for (const [mx, my, mz, sc] of [
+      [5.35, 0.32, -1.65, 1.15],
+      [5.85, 0.25, -1.1, 0.85],
+      [-5.1, 0.3, -2.55, 1.0],
+      [1.8, 1.15, -3.15, 0.9],
+    ]) {
+      const mRock = new THREE.Mesh(boulderGeo, darkMagnetiteMat);
+      mRock.position.set(mx, my, mz);
+      mRock.scale.set(sc * 1.2, sc * 0.78, sc);
+      mRock.castShadow = true;
+      temirPropsGroup.add(mRock);
+      const rAccent = new THREE.Mesh(veinGeo, rustIronMat);
+      rAccent.position.set(mx + 0.22, my + 0.26, mz + 0.14);
+      rAccent.scale.setScalar(sc * 0.58);
+      temirPropsGroup.add(rAccent);
+    }
+    temirPropsGroup.visible = false;
+    scene.add(temirPropsGroup);
+
+    // Apply full biome visuals (sky, fog, lighting, floor/road textures, cliff colors, ore veins & props)
+    let appliedBiome: MineType | null = null;
+    const applyMineBiome = (mine: MineType) => {
+      if (appliedBiome === mine) return;
+      appliedBiome = mine;
+
+      sandPadMat.map = biomeDirtTex[mine];
+      sandPadMat.needsUpdate = true;
+      roadMat.map = biomeRoadTex[mine];
+      roadMat.needsUpdate = true;
+
+      oltinPropsGroup.visible = mine === 'oltin';
+      misPropsGroup.visible = mine === 'mis';
+      temirPropsGroup.visible = mine === 'temir';
+
+      if (mine === 'mis') {
+        // Reddish-terracotta canyon biome
+        scene.background = new THREE.Color('#86bbd9');
+        scene.fog = new THREE.Fog('#d1a382', 58, 128);
+        sunLight.color.setHex(0xffe1b8);
+        sunLight.intensity = 1.82;
+        hemiLight.color.setHex(0xffe6cc);
+        hemiLight.groundColor.setHex(0x9e4f34);
+        ambientLight.color.setHex(0xffdfc2);
+
+        sandstoneMat.color.setHex(0xc26c48);
+        sandstoneLightMat.color.setHex(0xd6855f);
+        cliffMat.color.setHex(0x96472e);
+        cliffDarkMat.color.setHex(0x6b2f20);
+        lockedPadMat.color.setHex(0x473028);
+        hazardTrimMat.color.setHex(0xea7b3c);
+
+        activeOreVeinMat.color.setHex(0xea7b3c);
+        activeOreVeinMat.emissive.setHex(0x9a3412);
+      } else if (mine === 'temir') {
+        // Cooler dark-slate & rust-iron mountain quarry biome
+        scene.background = new THREE.Color('#8fb2cc');
+        scene.fog = new THREE.Fog('#93a9bc', 58, 128);
+        sunLight.color.setHex(0xeaf4ff);
+        sunLight.intensity = 1.76;
+        hemiLight.color.setHex(0xd2e7f8);
+        hemiLight.groundColor.setHex(0x525e6b);
+        ambientLight.color.setHex(0xdbe7f2);
+
+        sandstoneMat.color.setHex(0x616c78);
+        sandstoneLightMat.color.setHex(0x788492);
+        cliffMat.color.setHex(0x47515c);
+        cliffDarkMat.color.setHex(0x303842);
+        lockedPadMat.color.setHex(0x2a313a);
+        hazardTrimMat.color.setHex(0x7da6c7);
+
+        activeOreVeinMat.color.setHex(0x88adc9);
+        activeOreVeinMat.emissive.setHex(0x334155);
+      } else {
+        // Warm sunlit golden desert sandstone biome (Oltin)
+        scene.background = new THREE.Color('#7ec4ef');
+        scene.fog = new THREE.Fog('#a3d4f0', 58, 128);
+        sunLight.color.setHex(0xfff2d2);
+        sunLight.intensity = 1.88;
+        hemiLight.color.setHex(0xd9f0ff);
+        hemiLight.groundColor.setHex(0xab8052);
+        ambientLight.color.setHex(0xfff1d8);
+
+        sandstoneMat.color.setHex(0xc69b6c);
+        sandstoneLightMat.color.setHex(0xd6b084);
+        cliffMat.color.setHex(0x94704c);
+        cliffDarkMat.color.setHex(0x705439);
+        lockedPadMat.color.setHex(0x4b4239);
+        hazardTrimMat.color.setHex(0xf5b82e);
+
+        activeOreVeinMat.color.setHex(0xf5b82e);
+        activeOreVeinMat.emissive.setHex(0xd97706);
+      }
+    };
+    applyMineBiome(propsRef.current.activeMine);
 
     // --- 2. Interactive Mine & Razvedka Terraces (Oltin / Mis / Temir) ---
     // Build clickable raised terraces for Mis (upper-left) and Temir (upper-right), plus Oltin floor plaque
@@ -1604,36 +2009,47 @@ export function KonScene({
     scene.add(benchHit);
     interactableHitboxes.push({ kind: 'loggingBench', mesh: benchHit });
 
-    // --- 5. Dusty Dirt Haul Road, Raised Loading Ramp & Yellow Haul Trucks ---
-    const roadZ = 4.65;
-    const dirtRoad = new THREE.Mesh(new THREE.BoxGeometry(padW - 0.1, 0.045, 2.25), roadMat);
+    // --- 5. Two-Lane Dusty Dirt Haul Road, Raised Loading Ramp & Yellow Haul Trucks ---
+    const roadZ = 4.84;
+    const OUTBOUND_LANE_Z = 4.22; // North lane: drives +X (loading & departing toward Majmua)
+    const INBOUND_LANE_Z = 5.46; // South lane: drives -X (returning empty from Majmua)
+    const TRUCK_LENGTH = 2.4;
+    const MIN_TRUCK_GAP = TRUCK_LENGTH + 2.2; // 4.6 units strict minimum center-to-center spacing
+    const ROAD_MIN_X = -7.6;
+    const ROAD_MAX_X = 7.8;
+
+    const dirtRoad = new THREE.Mesh(new THREE.BoxGeometry(padW - 0.1, 0.045, 2.72), roadMat);
     dirtRoad.position.set(0, 0.022, roadZ);
     dirtRoad.receiveShadow = true;
     scene.add(dirtRoad);
 
-    // Loading bay pull-out apron connecting ramp to road
+    // Loading bay pull-out apron connecting ramp to north lane + off-road standby parking pad
     const loadApron = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.04, 1.45), roadMat);
-    loadApron.position.set(4.15, 0.02, 3.15);
+    loadApron.position.set(4.15, 0.02, 3.05);
     loadApron.receiveShadow = true;
     scene.add(loadApron);
+
+    const standbyPad = createDashedZoneGroup(1.65, 2.45, 0xf5b82e);
+    standbyPad.position.set(6.6, 0, 1.35);
+    scene.add(standbyPad);
 
     // Wooden roadside guide posts & orange safety cones
     const postGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.56, 8);
     for (const px of [-6.4, -3.4, -0.5, 2.2, 6.2]) {
       const post = new THREE.Mesh(postGeo, darkOakMat);
-      post.position.set(px, 0.28, 3.42);
+      post.position.set(px, 0.28, 3.38);
       post.castShadow = true;
       scene.add(post);
-      const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.08), yellowMat);
-      reflector.position.set(px, 0.46, 3.42);
+      const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.08), hazardTrimMat);
+      reflector.position.set(px, 0.46, 3.38);
       scene.add(reflector);
     }
 
     const coneGeo = new THREE.ConeGeometry(0.12, 0.34, 8);
     for (const [cx, cz] of [
-      [2.85, 3.0],
-      [5.45, 3.0],
-      [5.75, 1.1],
+      [2.85, 2.98],
+      [5.45, 2.98],
+      [5.65, 1.05],
     ]) {
       const cone = new THREE.Mesh(coneGeo, coneOrangeMat);
       cone.position.set(cx, 0.17, cz);
@@ -1643,7 +2059,7 @@ export function KonScene({
 
     // "MAJMUA →" Wooden Directional Signpost beside outgoing road
     const signGroup = new THREE.Group();
-    signGroup.position.set(6.75, 0, 3.35);
+    signGroup.position.set(6.95, 0, 3.22);
     const signPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.45, 0.11), darkOakMat);
     signPost.position.y = 0.725;
     signPost.castShadow = true;
@@ -1701,7 +2117,7 @@ export function KonScene({
     }
     scene.add(loadRampGroup);
 
-    // Yellow Haul Trucks (shuttle departing toward Majmua + parked standby / extra trucks)
+    // Yellow Haul Trucks (strict 2-lane circulation + off-road standby pad)
     const truckMats = {
       yellow: yellowMat,
       gunmetal: gunmetalMat,
@@ -1711,25 +2127,46 @@ export function KonScene({
       headlight: headlightMat,
     };
 
-    const trucks: QuarryTruckActor[] = [
-      createQuarryHaulTruck(truckMats, 'shuttle', 2.2, roadZ + 0.12),
-      createQuarryHaulTruck(truckMats, 'parked', -4.7, roadZ - 0.15),
-    ];
+    const primaryTruck = createQuarryHaulTruck(truckMats, 'shuttle', 2.2, OUTBOUND_LANE_Z);
+    primaryTruck.group.rotation.y = 0;
+
+    // Standby truck sits cleanly in the off-road staging pad at (6.6, 0, 1.35) facing south toward road
+    const standbyTruck = createQuarryHaulTruck(truckMats, 'parked', 6.6, 1.35);
+    standbyTruck.group.rotation.y = -Math.PI / 2;
+
+    const trucks: QuarryTruckActor[] = [primaryTruck, standbyTruck];
     trucks.forEach((tr) => scene.add(tr.group));
+
+    const getRightmostInboundX = (exclude?: QuarryTruckActor): number => {
+      let maxX = -Infinity;
+      for (const other of trucks) {
+        if (other === exclude || other.mode !== 'shuttle' || other.phase !== 'returning') continue;
+        if (other.x > maxX) maxX = other.x;
+      }
+      return maxX;
+    };
 
     const syncTrucks = () => {
       const tCount = Math.max(1, Math.min(4, propsRef.current.truckCount));
-      // When truckCount >= 2, promote the second truck into active shuttle loop!
+      // When truckCount >= 2, promote standby truck onto the separate inbound return lane with safe spacing!
       if (tCount >= 2 && trucks[1].mode === 'parked') {
+        const rightIn = getRightmostInboundX(trucks[1]);
+        const spawnX = rightIn > -Infinity ? Math.max(ROAD_MAX_X, rightIn + MIN_TRUCK_GAP) : 5.4;
         trucks[1].mode = 'shuttle';
-        trucks[1].phase = 'entering';
+        trucks[1].phase = 'returning';
+        trucks[1].x = spawnX;
+        trucks[1].group.position.set(spawnX, 0, INBOUND_LANE_Z);
+        trucks[1].group.rotation.y = Math.PI;
         trucks[1].pauseTimer = 0;
         trucks[1].loaded = false;
       }
-      // Spawn up to 3rd active shuttle truck if truckCount >= 3
+      // Spawn up to 3rd active shuttle truck on the return lane if truckCount >= 3 (strictly spaced!)
       while (trucks.length < Math.min(3, tCount)) {
-        const extra = createQuarryHaulTruck(truckMats, 'shuttle', -7.2, roadZ + 0.12);
-        extra.phase = 'entering';
+        const rightIn = getRightmostInboundX();
+        const spawnX = rightIn > -Infinity ? Math.max(ROAD_MAX_X, rightIn + MIN_TRUCK_GAP) : ROAD_MAX_X;
+        const extra = createQuarryHaulTruck(truckMats, 'shuttle', spawnX, INBOUND_LANE_Z);
+        extra.phase = 'returning';
+        extra.group.rotation.y = Math.PI;
         extra.loaded = false;
         trucks.push(extra);
         scene.add(extra.group);
@@ -2025,24 +2462,22 @@ export function KonScene({
       prevUnlockedCount = currUnlocked.length;
 
       if (currMine !== prevActiveMine) {
-        // Gentle bounce on active rigs when switching mine pits
+        // Gentle bounce on active rigs + newly revealed biome props when switching mine biomes
         for (let i = 0; i < activeSlots; i++) {
           triggerBounce(rigUnits[i].rigGroup, 0.15, 0.34);
         }
+        const activeBiomeGroup =
+          currMine === 'mis'
+            ? misPropsGroup
+            : currMine === 'temir'
+              ? temirPropsGroup
+              : oltinPropsGroup;
+        triggerBounce(activeBiomeGroup, 0.08, 0.36);
       }
       prevActiveMine = currMine;
 
-      // Dynamically tint active quarry pit ore veins to activeMine
-      if (currMine === 'mis') {
-        activeOreVeinMat.color.setHex(0xea7b3c);
-        activeOreVeinMat.emissive.setHex(0x9a3412);
-      } else if (currMine === 'temir') {
-        activeOreVeinMat.color.setHex(0x88adc9);
-        activeOreVeinMat.emissive.setHex(0x334155);
-      } else {
-        activeOreVeinMat.color.setHex(0xf5b82e);
-        activeOreVeinMat.emissive.setHex(0xd97706);
-      }
+      // Update sky, fog, lighting, floor/road textures, cliff colors, ore veins & distinct biome props
+      applyMineBiome(currMine);
 
       // Sync workers, trucks, and upgrade visual tier on logging bench
       syncWorkers();
@@ -2164,15 +2599,19 @@ export function KonScene({
         stackedCoreBoxes[i].visible = i < visibleBoxes;
       }
 
-      // Animate Yellow Haul Trucks along dusty quarry road toward Majmua
+      // Animate Yellow Haul Trucks on 2 separate Z-lanes with strict MIN_TRUCK_GAP queueing (zero clipping!)
       truckDustAcc += dt * globalMult;
       const emitTruckDust = truckDustAcc >= 0.28;
       if (emitTruckDust) truckDustAcc = 0;
 
+      const isOutboundLane = (tr: QuarryTruckActor) =>
+        tr.mode === 'shuttle' && tr.phase !== 'returning';
+
       trucks.forEach((tr, tIdx) => {
         if (tr.mode === 'parked') {
-          // Subtle idle engine vibration for parked standby truck
-          tr.group.position.y = Math.sin(now * 0.025 + tIdx) * 0.008;
+          // Off-road standby truck parked cleanly on the east gravel pad
+          tr.group.position.set(6.6, Math.sin(now * 0.025 + tIdx) * 0.007, 1.35);
+          tr.group.rotation.y = -Math.PI / 2;
           tr.cargoBoxes.forEach((b, bi) => {
             b.visible = bi < 3;
           });
@@ -2180,23 +2619,50 @@ export function KonScene({
         }
 
         const tSpeed = tr.speed * globalMult;
+
         if (tr.phase === 'entering') {
-          tr.x += dt * tSpeed;
-          tr.wheels.forEach((w) => {
-            w.rotation.z -= dt * tSpeed * 3.8;
-          });
+          tr.group.position.z = OUTBOUND_LANE_Z;
+          tr.group.rotation.y = 0;
+
+          // Enforce strict following distance behind any truck ahead on the outbound lane
+          let maxAllowedX = 4.0;
+          for (const other of trucks) {
+            if (other === tr || !isOutboundLane(other)) continue;
+            if (other.x > tr.x) {
+              maxAllowedX = Math.min(maxAllowedX, other.x - MIN_TRUCK_GAP);
+            }
+          }
+
+          const desiredX = tr.x + dt * tSpeed;
+          const nextX = Math.min(desiredX, maxAllowedX);
+          const moved = nextX - tr.x;
+          tr.x = nextX;
+
           tr.cargoBoxes.forEach((b) => {
             b.visible = false;
           });
-          if (emitTruckDust) {
-            spawnDustPuff(new THREE.Vector3(tr.x - 0.9, 0.05, tr.group.position.z), 0, 0.42);
+
+          if (moved > 0.001) {
+            tr.group.position.y = 0;
+            tr.wheels.forEach((w) => {
+              w.rotation.z -= moved * 3.8;
+            });
+            if (emitTruckDust) {
+              spawnDustPuff(new THREE.Vector3(tr.x - 0.9, 0.05, OUTBOUND_LANE_Z), 0, 0.42);
+            }
+          } else {
+            // Queued behind leading truck: subtle idle vibration
+            tr.group.position.y = Math.sin(now * 0.025 + tIdx) * 0.007;
           }
-          if (tr.x >= 4.0) {
+
+          if (tr.x >= 3.99 && maxAllowedX >= 3.99) {
             tr.x = 4.0;
             tr.phase = 'loading';
             tr.pauseTimer = 1.8 / globalMult;
           }
         } else if (tr.phase === 'loading') {
+          tr.group.position.z = OUTBOUND_LANE_Z;
+          tr.group.rotation.y = 0;
           tr.pauseTimer -= dt;
           const loadFrac = Math.max(0, Math.min(1, 1 - tr.pauseTimer / (1.8 / globalMult)));
           const boxesLoaded = Math.ceil(loadFrac * tr.cargoBoxes.length);
@@ -2208,24 +2674,100 @@ export function KonScene({
             tr.loaded = true;
             tr.phase = 'departing';
           }
-        } else {
-          // Departing east (+X) carrying core boxes toward Majmua!
-          tr.x += dt * tSpeed * 1.15;
-          tr.wheels.forEach((w) => {
-            w.rotation.z -= dt * tSpeed * 4.2;
-          });
+        } else if (tr.phase === 'departing') {
+          tr.group.position.z = OUTBOUND_LANE_Z;
+          tr.group.rotation.y = 0;
+
+          // Keep safe spacing behind any departing truck ahead on the outbound lane
+          let maxAllowedX = ROAD_MAX_X;
+          for (const other of trucks) {
+            if (other === tr || !isOutboundLane(other)) continue;
+            if (other.x > tr.x) {
+              maxAllowedX = Math.min(maxAllowedX, other.x - MIN_TRUCK_GAP);
+            }
+          }
+
+          const desiredX = tr.x + dt * tSpeed * 1.15;
+          const nextX = Math.min(desiredX, maxAllowedX);
+          const moved = nextX - tr.x;
+          tr.x = nextX;
+
           tr.cargoBoxes.forEach((b) => {
             b.visible = true;
           });
-          if (emitTruckDust) {
-            spawnDustPuff(new THREE.Vector3(tr.x - 1.05, 0.05, tr.group.position.z), 0, 0.48);
+
+          if (moved > 0.001) {
+            tr.group.position.y = 0;
+            tr.wheels.forEach((w) => {
+              w.rotation.z -= moved * 4.2;
+            });
+            if (emitTruckDust) {
+              spawnDustPuff(new THREE.Vector3(tr.x - 1.05, 0.05, OUTBOUND_LANE_Z), 0, 0.48);
+            }
           }
-          if (tr.x > 7.6) {
-            tr.x = -7.6 - tIdx * 2.4;
-            tr.loaded = false;
-            tr.phase = 'entering';
+
+          // Reached Majmua exit -> loop cleanly onto separate south INBOUND lane (returning empty!)
+          if (tr.x >= ROAD_MAX_X - 0.02) {
+            const rightIn = getRightmostInboundX(tr);
+            if (rightIn === -Infinity || ROAD_MAX_X - rightIn >= MIN_TRUCK_GAP) {
+              tr.x = ROAD_MAX_X;
+              tr.loaded = false;
+              tr.phase = 'returning';
+              tr.group.position.z = INBOUND_LANE_Z;
+              tr.group.rotation.y = Math.PI;
+            }
+          }
+        } else {
+          // Returning empty west (-X) on separate south INBOUND lane
+          tr.group.position.z = INBOUND_LANE_Z;
+          tr.group.rotation.y = Math.PI;
+
+          // Enforce strict following distance behind any truck ahead (smaller X) on inbound lane
+          let minAllowedX = ROAD_MIN_X;
+          for (const other of trucks) {
+            if (other === tr || other.mode !== 'shuttle' || other.phase !== 'returning') continue;
+            if (other.x < tr.x) {
+              minAllowedX = Math.max(minAllowedX, other.x + MIN_TRUCK_GAP);
+            }
+          }
+
+          const desiredX = tr.x - dt * tSpeed * 1.05;
+          const nextX = Math.max(desiredX, minAllowedX);
+          const moved = tr.x - nextX;
+          tr.x = nextX;
+
+          tr.cargoBoxes.forEach((b) => {
+            b.visible = false;
+          });
+
+          if (moved > 0.001) {
+            tr.group.position.y = 0;
+            tr.wheels.forEach((w) => {
+              w.rotation.z -= moved * 4.0;
+            });
+            if (emitTruckDust) {
+              spawnDustPuff(new THREE.Vector3(tr.x + 1.0, 0.05, INBOUND_LANE_Z), 0, 0.38);
+            }
+          } else {
+            tr.group.position.y = Math.sin(now * 0.025 + tIdx) * 0.007;
+          }
+
+          // Reached west turnaround -> merge onto north OUTBOUND lane ONLY when west entry has full MIN_TRUCK_GAP!
+          if (tr.x <= ROAD_MIN_X + 0.02) {
+            let leftOutX = Infinity;
+            for (const other of trucks) {
+              if (other === tr || !isOutboundLane(other)) continue;
+              if (other.x < leftOutX) leftOutX = other.x;
+            }
+            if (leftOutX === Infinity || leftOutX - ROAD_MIN_X >= MIN_TRUCK_GAP) {
+              tr.x = ROAD_MIN_X;
+              tr.phase = 'entering';
+              tr.group.position.z = OUTBOUND_LANE_Z;
+              tr.group.rotation.y = 0;
+            }
           }
         }
+
         tr.group.position.x = tr.x;
       });
 
