@@ -36,12 +36,18 @@ import {
   EXPLORATION_SECTORS,
   formatMoney,
   generateAssayReport,
+  getAnalyzerSlotCost,
   getAnalyzerUpgradeCost,
   getArbitrationReward,
   getCoreBoxPayout,
   getCratePayout,
   getCrusherSlotCost,
   getCrusherUpgradeCost,
+  getFurnaceSlotCost,
+  getFurnaceUpgradeCost,
+  getFurnaceWorkerUpgradeCost,
+  getGeologistHireCost,
+  getGeologistUpgradeCost,
   getKonWorkerUpgradeCost,
   getLabWorkerUpgradeCost,
   getMarkingUpgradeCost,
@@ -62,7 +68,10 @@ import {
   getWorkerUpgradeCost,
   hasSavedProgress,
   loadGameState,
+  MAX_ANALYZER_SLOTS,
   MAX_CRUSHER_SLOTS,
+  MAX_FURNACE_SLOTS,
+  MAX_GEOLOGISTS,
   MAX_PULVERIZER_SLOTS,
   MAX_RACK_SLOTS,
   MAX_SAW_SLOTS,
@@ -156,6 +165,9 @@ export function App() {
     state.shelfLevel,
     state.qaqcLevel,
     state.analyzerLevel,
+    state.furnaceLevel,
+    state.geologistCount,
+    state.geologistLevel,
     state.rigCount,
     state.markingLevel,
     state.truckCount,
@@ -164,6 +176,8 @@ export function App() {
     state.crusherSlots,
     state.pulverizerSlots,
     state.rackSlots,
+    state.furnaceSlots,
+    state.analyzerSlots,
     state.pendingLogistics,
     state.activeMine,
     state.unlockedMines,
@@ -188,6 +202,7 @@ export function App() {
     state.upgrades.pulverizer,
     state.upgrades.maydalashWorkers,
     state.upgrades.omborWorkers,
+    state.upgrades.furnaceWorkers,
     state.upgrades.labWorkers,
     state.upgrades.konWorkers,
     state.muted,
@@ -1063,6 +1078,58 @@ export function App() {
     [pushPopup]
   );
 
+  const handleHireGeologist = useCallback(() => {
+    setState((prev) => {
+      if (prev.geologistCount >= MAX_GEOLOGISTS) return prev;
+      const cost = getGeologistHireCost(prev.geologistCount);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, geologistCount: prev.geologistCount + 1 };
+    });
+  }, []);
+
+  const handleUpgradeGeologist = useCallback(() => {
+    setState((prev) => {
+      const cost = getGeologistUpgradeCost(prev.geologistLevel);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, geologistLevel: prev.geologistLevel + 1 };
+    });
+  }, []);
+
+  const handleUpgradeFurnace = useCallback(() => {
+    setState((prev) => {
+      const cost = getFurnaceUpgradeCost(prev.furnaceLevel);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, furnaceLevel: prev.furnaceLevel + 1 };
+    });
+  }, []);
+
+  const handleBuyFurnaceSlot = useCallback(() => {
+    setState((prev) => {
+      if (prev.furnaceSlots >= MAX_FURNACE_SLOTS) return prev;
+      const cost = getFurnaceSlotCost(prev.furnaceSlots);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, furnaceSlots: prev.furnaceSlots + 1 };
+    });
+  }, []);
+
+  const handleAddFurnaceWorker = useCallback(() => {
+    setState((prev) => {
+      if (prev.upgrades.furnaceWorkers >= MAX_VISIBLE_WORKERS) return prev;
+      const cost = getFurnaceWorkerUpgradeCost(prev.upgrades.furnaceWorkers);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        upgrades: { ...prev.upgrades, furnaceWorkers: prev.upgrades.furnaceWorkers + 1 },
+      };
+    });
+  }, []);
+
   const handleUpgradeQaqc = useCallback(() => {
     setState((prev) => {
       const cost = getQaqcUpgradeCost(prev.qaqcLevel);
@@ -1078,6 +1145,16 @@ export function App() {
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
       return { ...prev, cash: prev.cash - cost, analyzerLevel: prev.analyzerLevel + 1 };
+    });
+  }, []);
+
+  const handleBuyAnalyzerSlot = useCallback(() => {
+    setState((prev) => {
+      if (prev.analyzerSlots >= MAX_ANALYZER_SLOTS) return prev;
+      const cost = getAnalyzerSlotCost(prev.analyzerSlots);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return { ...prev, cash: prev.cash - cost, analyzerSlots: prev.analyzerSlots + 1 };
     });
   }, []);
 
@@ -1228,6 +1305,7 @@ export function App() {
       const curr = stateRef.current;
       const variableCost = getLabBatchVariableCost(curr);
       const bonusMult = curr.bonusRewardRemaining > 0 ? 1.25 : 1.0;
+      const minAcc = getResistanceProfile(curr).minQaqcAccuracy;
       const report = generateAssayReport(
         assayIdRef.current++,
         curr.analyzerLevel,
@@ -1235,12 +1313,18 @@ export function App() {
         curr.activeMine,
         curr.richGoldBonus,
         variableCost,
-        bonusMult
+        bonusMult,
+        curr.geologistCount,
+        curr.geologistLevel,
+        curr.furnaceLevel,
+        minAcc
       );
       const netDelta = report.payout - variableCost;
       geoAudio.playCashDing();
       setLastAssay(report);
-      pushPopup(`+$${report.payout} (−$${variableCost})`, screenX, screenY, 'assay');
+      const penaltyTag =
+        report.errorPenalty && report.errorPenalty > 0 ? `, jarima −$${report.errorPenalty}` : '';
+      pushPopup(`+$${report.payout} (−$${variableCost}${penaltyTag})`, screenX, screenY, 'assay');
       setState((prev) => ({
         ...prev,
         cash: prev.cash + netDelta,
@@ -1485,8 +1569,14 @@ export function App() {
                 onTriggerArbitration={() => handleRunArbitration()}
                 onAddOmborWorker={handleAddOmborWorker}
                 onBuyTruck={handleBuyTruck}
+                onHireGeologist={handleHireGeologist}
+                onUpgradeGeologist={handleUpgradeGeologist}
+                onUpgradeFurnace={handleUpgradeFurnace}
+                onBuyFurnaceSlot={handleBuyFurnaceSlot}
+                onAddFurnaceWorker={handleAddFurnaceWorker}
                 onUpgradeQaqc={handleUpgradeQaqc}
                 onUpgradeAnalyzer={handleUpgradeAnalyzer}
+                onBuyAnalyzerSlot={handleBuyAnalyzerSlot}
                 onAddLabWorker={handleAddLabWorker}
                 onHireMechanic={handleHireMechanic}
               />

@@ -52,7 +52,15 @@ export interface ResistanceProfile {
 
 export function getTotalWorkers(state: GameState): number {
   const u = state.upgrades;
-  return u.workers + u.maydalashWorkers + u.omborWorkers + u.labWorkers + u.konWorkers;
+  return (
+    u.workers +
+    u.maydalashWorkers +
+    u.omborWorkers +
+    u.furnaceWorkers +
+    u.labWorkers +
+    u.konWorkers +
+    state.geologistCount
+  );
 }
 
 export function getTotalMachineUnits(state: GameState): number {
@@ -66,12 +74,15 @@ export function getTotalMachineUnits(state: GameState): number {
     u.pulverizer +
     state.shelfLevel +
     state.qaqcLevel +
+    state.furnaceLevel +
     state.analyzerLevel +
     state.markingLevel +
     Math.max(0, state.sawSlots - 1) +
     Math.max(0, state.crusherSlots - 1) +
     Math.max(0, state.pulverizerSlots - 1) +
-    Math.max(0, state.rackSlots - 2)
+    Math.max(0, state.rackSlots - 2) +
+    Math.max(0, state.furnaceSlots - 1) +
+    Math.max(0, state.analyzerSlots - 1)
   );
 }
 

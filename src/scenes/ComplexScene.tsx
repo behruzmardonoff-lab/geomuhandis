@@ -5,10 +5,14 @@ import { isComplexRoomUnlocked, LOCKED_BAY_CATALOG } from '../game/bays';
 import { formatMoney, MAX_VISIBLE_TRUCKS } from '../game/state';
 import type { ComplexRoomId, ExpandableBayId, GameState } from '../game/types';
 import { buildKesishInterior } from './builders/kesishBuilder';
-import { buildLabInterior } from './builders/labBuilder';
+import {
+  buildEritishInterior,
+  buildGeologlarInterior,
+  buildTahlilInterior,
+} from './builders/labBuilder';
 import { buildMaydalashInterior } from './builders/maydalashBuilder';
 import { buildOmborInterior } from './builders/omborBuilder';
-import { createDashedZoneGroup } from './builders/shared';
+import { createDashedZoneGroup, createSealedPouchMesh } from './builders/shared';
 
 export interface ComplexSceneProps {
   state: GameState;
@@ -37,29 +41,33 @@ interface IndoorRoomDef {
 }
 
 /**
- * Phase 7A Symmetrical Slot-Based Building Footprint: 16.8 × 12.6 units
- * X ∈ [-8.4, +8.4], Z ∈ [-6.3, +6.3]
- * - North Row (Z ∈ [-6.3, -1.6], depth 4.7):
- *     1. Kesish ([-8.4, -1.5], 6.9 × 4.7): 1 shared 105°C oven + 4 expandable sawSlots
- *     5. Ta’mir ustaxonasi ([-1.5, +1.5], 3.0 × 4.7, locked bay)
- *     3. Maydalash ([+1.5, +8.4], 6.9 × 4.7): Left crusherSlots | Center Bo‘lgich | Right pulverizerSlots
- * - Wide Central Corridor (Z ∈ [-1.6, +1.1], 16.8 × 2.7)
- * - South Row (Z ∈ [+1.1, +6.3], depth 5.2):
- *     4. Laboratoriya #1 ([-8.4, -4.4], 4.0 × 5.2)
- *     2. Markaziy Omborxona ([-4.4, +4.4], 8.8 × 5.2 — LARGEST ROOM! Dual side-by-side bays + 6 rackSlots + direct YUK QABUL dock)
- *     6. Laboratoriya #2 ([+4.4, +8.4], 4.0 × 5.2, locked bay)
+ * Phase 7B Architecture:
+ * 1) Main Building Footprint (16.8 × 12.6, X ∈ [-8.4, +8.4], Z ∈ [-6.3, +6.3]):
+ *    - North Row (Z ∈ [-6.3, -1.6]):
+ *        1. Kesish ([-8.4, 0.0], 8.4 × 4.7): 1 shared 105°C oven + 4 sawSlots
+ *        3. Maydalash ([0.0, +8.4], 8.4 × 4.7): crusherSlots | Bo‘lgich | pulverizerSlots
+ *    - Wide Central Corridor (Z ∈ [-1.6, +1.1], 16.8 × 2.7)
+ *    - South Row (Z ∈ [+1.1, +6.3]):
+ *        4. Geologlar xonasi ([-8.4, -4.4], 4.0 × 5.2): core logging & QA/QC accuracy team
+ *        2. Markaziy Omborxona ([-4.4, +4.4], 8.8 × 5.2): dual-bay hub + YUK QABUL dock
+ *        5. Ta’mir ustaxonasi ([+4.4, +8.4], 4.0 × 5.2, ONLY 1 locked bay)
+ * 2) Road & Crossing Apron (Z ∈ [+7.68, +10.28])
+ * 3) Separate Walled Laboratoriya Compound (X ∈ [-7.2, +7.2], Z ∈ [+10.65, +17.1])
+ *    with front Darvoza gate at (0, 10.65) right across from Ombor + yellow 0.074 mm pouch trucks:
+ *        6. Eritish xonasi ([-6.4, 0.0], Z ∈ [12.3, 16.6], 6.4 × 4.3): 3 furnaceSlots + operators
+ *        7. Tahlil xonasi ([0.0, +6.4], Z ∈ [12.3, 16.6], 6.4 × 4.3): 3 analyzerSlots + scientists
  */
 const INDOOR_ROOMS: IndoorRoomDef[] = [
   {
     id: 'kesish_1',
     plaqueNumber: '1',
-    cx: -4.95,
+    cx: -4.2,
     cz: -3.95,
-    w: 6.9,
+    w: 8.4,
     d: 4.7,
     unlockedFloorHex: '#b8b2a6',
     plaquePos: [-7.85, -5.75],
-    popupWorld: new THREE.Vector3(-4.95, 1.35, -3.95),
+    popupWorld: new THREE.Vector3(-4.2, 1.35, -3.95),
   },
   {
     id: 'ombor_1',
@@ -75,48 +83,58 @@ const INDOOR_ROOMS: IndoorRoomDef[] = [
   {
     id: 'maydalash_1',
     plaqueNumber: '3',
-    cx: 4.95,
+    cx: 4.2,
     cz: -3.95,
-    w: 6.9,
+    w: 8.4,
     d: 4.7,
     unlockedFloorHex: '#aeb6bf',
-    plaquePos: [2.05, -5.75],
-    popupWorld: new THREE.Vector3(4.95, 1.35, -3.95),
+    plaquePos: [0.55, -5.75],
+    popupWorld: new THREE.Vector3(4.2, 1.35, -3.95),
   },
   {
-    id: 'lab_1',
+    id: 'geologlar_xonasi',
     plaqueNumber: '4',
     cx: -6.4,
     cz: 3.7,
     w: 4.0,
     d: 5.2,
-    unlockedFloorHex: '#d8e3e8',
+    unlockedFloorHex: '#d5e0d4',
     plaquePos: [-7.85, 1.72],
     popupWorld: new THREE.Vector3(-6.4, 1.35, 3.7),
   },
   {
     id: 'tamir_ustaxonasi',
     plaqueNumber: '5',
-    cx: 0.0,
-    cz: -3.95,
-    w: 3.0,
-    d: 4.7,
-    unlockedFloorHex: '#b6bec6',
-    plaquePos: [-0.95, -5.75],
-    popupWorld: new THREE.Vector3(0.0, 1.25, -3.95),
-    bayId: 'tamir_ustaxonasi',
-  },
-  {
-    id: 'lab_2',
-    plaqueNumber: '6',
     cx: 6.4,
     cz: 3.7,
     w: 4.0,
     d: 5.2,
-    unlockedFloorHex: '#d8e3e8',
+    unlockedFloorHex: '#b6bec6',
     plaquePos: [4.95, 1.72],
-    popupWorld: new THREE.Vector3(6.4, 1.35, 3.7),
-    bayId: 'lab_2',
+    popupWorld: new THREE.Vector3(6.4, 1.25, 3.7),
+    bayId: 'tamir_ustaxonasi',
+  },
+  {
+    id: 'lab_eritish',
+    plaqueNumber: '6',
+    cx: -3.2,
+    cz: 14.45,
+    w: 6.4,
+    d: 4.3,
+    unlockedFloorHex: '#dacbb8',
+    plaquePos: [-5.85, 12.88],
+    popupWorld: new THREE.Vector3(-3.2, 1.35, 14.45),
+  },
+  {
+    id: 'lab_tahlil',
+    plaqueNumber: '7',
+    cx: 3.2,
+    cz: 14.45,
+    w: 6.4,
+    d: 4.3,
+    unlockedFloorHex: '#d5e4e8',
+    plaquePos: [0.55, 12.88],
+    popupWorld: new THREE.Vector3(3.2, 1.35, 14.45),
   },
 ];
 
@@ -249,7 +267,14 @@ function createLockedPriceFloorTexture(
   return tex;
 }
 
-function createYukQabulSignTexture(disposables: THREE.Texture[]): THREE.CanvasTexture {
+function createBannerSignTexture(
+  disposables: THREE.Texture[],
+  text: string,
+  bgHex = '#f5efe2',
+  borderHex = '#5a3d2b',
+  textHex = '#2d241c',
+  fontSize = 66
+): THREE.CanvasTexture {
   const w = 512;
   const h = 160;
   const canvas = document.createElement('canvas');
@@ -257,18 +282,18 @@ function createYukQabulSignTexture(disposables: THREE.Texture[]): THREE.CanvasTe
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#f5efe2';
+  ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = '#5a3d2b';
+  ctx.strokeStyle = borderHex;
   ctx.lineWidth = 14;
   ctx.strokeRect(7, 7, w - 14, h - 14);
 
-  ctx.fillStyle = '#2d241c';
-  ctx.font = '900 66px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = textHex;
+  ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('YUK QABUL', w / 2, h / 2 + 3);
+  ctx.fillText(text, w / 2, h / 2 + 3);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -339,7 +364,7 @@ export function ComplexScene({
       44,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
-      200
+      220
     );
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -351,7 +376,7 @@ export function ComplexScene({
     controls.minAzimuthAngle = -0.15;
     controls.maxAzimuthAngle = 0.95;
     controls.minDistance = 10.5;
-    controls.maxDistance = 64;
+    controls.maxDistance = 76;
     controls.touches = {
       ONE: THREE.TOUCH.PAN,
       TWO: THREE.TOUCH.DOLLY_ROTATE,
@@ -362,9 +387,9 @@ export function ComplexScene({
       RIGHT: THREE.MOUSE.ROTATE,
     };
 
-    const overviewTarget = new THREE.Vector3(0.0, 0.2, 0.75);
-    // ~26.6° yaw: atan2(18.0, 36.0) ≈ 26.57° for rich 3D depth on every machine & rack!
-    const overviewOffset = new THREE.Vector3(18.0, 37.5, 36.0);
+    const overviewTarget = new THREE.Vector3(0.0, 0.2, 4.35);
+    // ~26.6° yaw: frames Main Building + Road + Separate Walled Laboratoriya Compound together!
+    const overviewOffset = new THREE.Vector3(20.5, 42.5, 41.0);
 
     const updateOverviewFraming = () => {
       const w = container.clientWidth;
@@ -373,16 +398,16 @@ export function ComplexScene({
       camera.aspect = aspect;
       if (aspect < 0.72) {
         camera.fov = 44;
-        overviewOffset.set(17.8, 37.8, 35.8);
-        controls.maxDistance = 64;
+        overviewOffset.set(20.6, 43.2, 41.2);
+        controls.maxDistance = 76;
       } else if (aspect < 1.1) {
         camera.fov = 38;
-        overviewOffset.set(13.2, 27.0, 26.4);
-        controls.maxDistance = 50;
+        overviewOffset.set(16.2, 33.2, 32.4);
+        controls.maxDistance = 62;
       } else {
-        camera.fov = 34;
-        overviewOffset.set(11.4, 23.0, 22.8);
-        controls.maxDistance = 46;
+        camera.fov = 35;
+        overviewOffset.set(14.8, 29.8, 29.6);
+        controls.maxDistance = 58;
       }
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -411,12 +436,14 @@ export function ComplexScene({
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff3dc, 1.56);
-    sunLight.position.set(15, 26, 16);
+    sunLight.position.set(16, 28, 20);
+    sunLight.target.position.set(0, 0, 4.5);
+    scene.add(sunLight.target);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 70;
-    const sc = 14.5;
+    sunLight.shadow.camera.far = 84;
+    const sc = 18.5;
     sunLight.shadow.camera.left = -sc;
     sunLight.shadow.camera.right = sc;
     sunLight.shadow.camera.top = sc;
@@ -431,13 +458,13 @@ export function ComplexScene({
 
     // --- 1. Exterior Yard (#a89f91), Green Lawn Strips, Covered YUK QABUL Canopy Dock & Asphalt Road ---
     const yardTex = createTiledFloorTexture(disposableTextures, '#a89f91', '#9a9082', 8);
-    yardTex.repeat.set(7, 6);
+    yardTex.repeat.set(8, 8);
 
     const yardSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(24.0, 0.3, 21.2),
+      new THREE.BoxGeometry(26.4, 0.3, 28.0),
       new THREE.MeshStandardMaterial({ map: yardTex, roughness: 0.9 })
     );
-    yardSlab.position.set(0, -0.15, 1.4);
+    yardSlab.position.set(0, -0.15, 5.2);
     yardSlab.receiveShadow = true;
     scene.add(yardSlab);
 
@@ -466,27 +493,40 @@ export function ComplexScene({
     }
 
     const curbMat = new THREE.MeshStandardMaterial({ color: '#b6afa2', roughness: 0.82 });
-    const frontCurb = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.09, 0.16), curbMat);
+    const frontCurb = new THREE.Mesh(new THREE.BoxGeometry(26.4, 0.09, 0.16), curbMat);
     frontCurb.position.set(0, 0.045, 7.68);
     frontCurb.receiveShadow = true;
     scene.add(frontCurb);
 
-    // Asphalt street in front (Z ∈ [+7.68, +10.28]) + painted lane dashes
+    // Asphalt street in front (Z ∈ [+7.68, +10.28]) + painted lane dashes + crossing driveway into Lab Darvoza
     const asphaltRoad = new THREE.Mesh(
-      new THREE.BoxGeometry(24.0, 0.04, 2.6),
+      new THREE.BoxGeometry(26.4, 0.04, 2.6),
       new THREE.MeshStandardMaterial({ color: '#353b43', roughness: 0.92 })
     );
     asphaltRoad.position.set(0, 0.02, 8.98);
     asphaltRoad.receiveShadow = true;
     scene.add(asphaltRoad);
 
-    const southCurb = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.09, 0.22), curbMat);
-    southCurb.position.set(0, 0.045, 10.35);
-    scene.add(southCurb);
+    // Split south curb with driveway opening directly aligned with Lab Darvoza gate (X ∈ [-1.5, +1.5])
+    const southCurbLeft = new THREE.Mesh(new THREE.BoxGeometry(11.7, 0.09, 0.22), curbMat);
+    southCurbLeft.position.set(-7.35, 0.045, 10.35);
+    const southCurbRight = new THREE.Mesh(new THREE.BoxGeometry(11.7, 0.09, 0.22), curbMat);
+    southCurbRight.position.set(7.35, 0.045, 10.35);
+    scene.add(southCurbLeft, southCurbRight);
+
+    // Concrete Lab Driveway Apron bridging Road (Z=10.2) -> Darvoza Gate (Z=10.65) -> Lab Unloading Pad
+    const labDriveway = new THREE.Mesh(
+      new THREE.BoxGeometry(3.0, 0.055, 2.15),
+      new THREE.MeshStandardMaterial({ color: '#b8b2a7', roughness: 0.86 })
+    );
+    labDriveway.position.set(0, 0.032, 11.15);
+    labDriveway.receiveShadow = true;
+    scene.add(labDriveway);
 
     const dashMat = new THREE.MeshStandardMaterial({ color: '#f1c644', roughness: 0.65 });
     const dashGeo = new THREE.BoxGeometry(0.95, 0.015, 0.11);
-    for (let dx = -10.5; dx <= 10.5; dx += 2.1) {
+    for (let dx = -11.5; dx <= 11.5; dx += 2.1) {
+      if (Math.abs(dx) < 1.2) continue;
       const dash = new THREE.Mesh(dashGeo, dashMat);
       dash.position.set(dx, 0.048, 8.98);
       scene.add(dash);
@@ -530,7 +570,7 @@ export function ComplexScene({
     }
 
     // Fixed Crisp Framed YUK QABUL Signboard mounted atop front of canopy (never occluded by trucks!)
-    const signTex = createYukQabulSignTexture(disposableTextures);
+    const signTex = createBannerSignTexture(disposableTextures, 'YUK QABUL');
     const signBacking = new THREE.Mesh(
       new THREE.BoxGeometry(2.18, 0.62, 0.1),
       new THREE.MeshStandardMaterial({ color: '#5a3d2b', roughness: 0.65 })
@@ -565,7 +605,7 @@ export function ComplexScene({
 
     scene.add(dockCanopy);
 
-    // Stylized Faceted Low-Poly Green Trees along front lawn & side yard
+    // Stylized Faceted Low-Poly Green Trees along front lawn, side yard & Lab compound corners
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#7a5234', roughness: 0.88 });
     const leafMatA = new THREE.MeshStandardMaterial({ color: '#56a65d', roughness: 0.78 });
     const leafMatB = new THREE.MeshStandardMaterial({ color: '#408c49', roughness: 0.8 });
@@ -598,6 +638,8 @@ export function ComplexScene({
     addStylizedTree(6.9, 6.98, 0.92);
     addStylizedTree(-9.9, -2.8, 1.02);
     addStylizedTree(9.9, -2.8, 1.02);
+    addStylizedTree(-8.6, 13.8, 0.95);
+    addStylizedTree(8.6, 13.8, 0.95);
 
     // --- 2. Wide Central Walkway Corridor (#4a5560, full-width 16.8 × 2.7 at Z = -0.25) ---
     const corridorTex = createTiledFloorTexture(disposableTextures, '#455462', '#3b4854', 6);
@@ -955,7 +997,7 @@ export function ComplexScene({
       }
     };
 
-    // Outer Rectangular Perimeter Walls (Exact 16.8 × 12.6: X ∈ [-8.4, +8.4], Z ∈ [-6.3, +6.3])
+    // Outer Rectangular Perimeter Walls of Main Building (Exact 16.8 × 12.6: X ∈ [-8.4, +8.4], Z ∈ [-6.3, +6.3])
     // Tall back North & West diorama walls; sleek low cutaway East & South parapet walls for ~26.5° yaw!
     addWallWithDoors(-8.4, -6.3, 8.4, -6.3, [], 1.5); // North back wall
     addWallWithDoors(-8.4, -6.3, -8.4, 6.3, [], 1.42); // West back-left wall
@@ -963,41 +1005,171 @@ export function ComplexScene({
     // South front cutaway wall with WIDE direct YUK QABUL -> Ombor double loading bay doors!
     addWallWithDoors(-8.4, 6.3, 8.4, 6.3, [{ pos: 0.0, width: 2.35 }], 0.38, 1.08);
 
-    // North Row Interior Partitions & North Corridor Wall (Z = -1.6)
-    addWallWithDoors(-1.5, -6.3, -1.5, -1.6, [], 1.02);
-    addWallWithDoors(1.5, -6.3, 1.5, -1.6, [], 1.02);
+    // North Row Interior Partition (Kesish | Maydalash) & North Corridor Wall (Z = -1.6)
+    addWallWithDoors(0.0, -6.3, 0.0, -1.6, [], 1.02);
     addWallWithDoors(
       -8.4,
       -1.6,
       8.4,
       -1.6,
       [
-        { pos: -4.15, width: 1.1 }, // Kesish corridor door
-        { pos: 0.0, width: 1.02 }, // Ta’mir ustaxonasi corridor door
-        { pos: 4.95, width: 1.1 }, // Maydalash corridor door
+        { pos: -4.2, width: 1.15 }, // Kesish corridor door
+        { pos: 4.2, width: 1.15 }, // Maydalash corridor door
       ],
       0.92,
       0.86
     );
 
-    // South Corridor Wall (Z = +1.1) with Wide Double Doors into Dual-Bay Ombor + Lab Doors
+    // South Corridor Wall (Z = +1.1): Geologlar xonasi | Markaziy Omborxona | Ta’mir ustaxonasi
     addWallWithDoors(
       -8.4,
       1.1,
       8.4,
       1.1,
       [
-        { pos: -6.4, width: 1.05 }, // Laboratoriya #1 corridor door
+        { pos: -6.4, width: 1.05 }, // Geologlar xonasi corridor door
         { pos: 0.0, width: 2.25 }, // Markaziy Omborxona wide double hub door
-        { pos: 6.4, width: 1.05 }, // Laboratoriya #2 corridor door
+        { pos: 6.4, width: 1.05 }, // Ta’mir ustaxonasi corridor door
       ],
       0.78,
       0.84
     );
 
-    // South Row Interior Partitions (Z ∈ [+1.1, +6.3]) with direct Ombor <-> Lab pass-through doorways!
-    addWallWithDoors(-4.4, 1.1, -4.4, 6.3, [{ pos: 4.62, width: 1.02 }], 0.9, 0.84);
-    addWallWithDoors(4.4, 1.1, 4.4, 6.3, [{ pos: 4.62, width: 1.02 }], 0.9, 0.84);
+    // South Row Interior Partitions (Z ∈ [+1.1, +6.3]) with direct Ombor <-> Geologlar / Ta’mir pass-through doorways!
+    addWallWithDoors(-4.4, 1.1, -4.4, 6.3, [{ pos: 4.4, width: 1.02 }], 0.9, 0.84);
+    addWallWithDoors(4.4, 1.1, 4.4, 6.3, [{ pos: 4.4, width: 1.02 }], 0.9, 0.84);
+
+    // --- 4B. Separate Walled LABORATORIYA Compound Across Road from Ombor (X ∈ [-7.2, +7.2], Z ∈ [+10.65, +17.1]) ---
+    const labCompoundTex = createTiledFloorTexture(disposableTextures, '#c2c8ce', '#aeb5bc', 8);
+    labCompoundTex.repeat.set(6, 3);
+    const labCompoundSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(14.56, 0.07, 6.56),
+      new THREE.MeshStandardMaterial({ map: labCompoundTex, roughness: 0.86 })
+    );
+    labCompoundSlab.position.set(0, 0.03, 13.88);
+    labCompoundSlab.receiveShadow = true;
+    scene.add(labCompoundSlab);
+
+    // Compound Perimeter Security Wall (Slate-Concrete Walls + Teal/Steel Trim Cap + Front DARVOZA Gate at X = 0, Z = 10.65)
+    const compoundWallMat = new THREE.MeshStandardMaterial({ color: '#6b7580', roughness: 0.78 });
+    const compoundCapMat = new THREE.MeshStandardMaterial({ color: '#2c7a7b', roughness: 0.55, metalness: 0.16 });
+    const addCompoundFence = (x1: number, z1: number, x2: number, z2: number, h = 0.92) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) return;
+      const isH = Math.abs(dx) >= Math.abs(dz);
+      const t = 0.16;
+      const sx = isH ? len + t : t;
+      const sz = isH ? t : len + t;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(sx, h, sz), compoundWallMat);
+      wall.position.set((x1 + x2) * 0.5, 0.06 + h * 0.5, (z1 + z2) * 0.5);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      wallGroup.add(wall);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.03, 0.08, sz + 0.03), compoundCapMat);
+      cap.position.set((x1 + x2) * 0.5, 0.06 + h + 0.04, (z1 + z2) * 0.5);
+      wallGroup.add(cap);
+    };
+
+    // North perimeter wall with wide 2.8-unit Front Gate (Darvoza) centered at X = 0!
+    addCompoundFence(-7.2, 10.65, -1.45, 10.65, 0.96);
+    addCompoundFence(1.45, 10.65, 7.2, 10.65, 0.96);
+    addCompoundFence(-7.2, 10.65, -7.2, 17.1, 0.92); // West compound wall
+    addCompoundFence(7.2, 10.65, 7.2, 17.1, 0.42); // East cutaway compound wall
+    addCompoundFence(-7.2, 17.1, 7.2, 17.1, 0.42); // South cutaway compound wall
+
+    // Front Gate (DARVOZA) Steel Arch + Gate Piers + Open Sliding Gate Wings + Signboard!
+    const darvozaGroup = new THREE.Group();
+    darvozaGroup.position.set(0, 0.06, 10.65);
+
+    const pierGeo = new THREE.BoxGeometry(0.32, 1.55, 0.32);
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: '#ffcf40',
+      emissive: '#f59e0b',
+      emissiveIntensity: 1.1,
+      roughness: 0.25,
+    });
+    for (const px of [-1.48, 1.48]) {
+      const pier = new THREE.Mesh(pierGeo, darkSteelMat);
+      pier.position.set(px, 0.775, 0);
+      pier.castShadow = true;
+      darvozaGroup.add(pier);
+
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.14, 10), beaconMat);
+      beacon.position.set(px, 1.62, 0);
+      darvozaGroup.add(beacon);
+
+      // Open sliding yellow gate wing tucked neatly beside each pier
+      const wing = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.84, 0.07),
+        new THREE.MeshStandardMaterial({ color: '#f5b82e', roughness: 0.48, metalness: 0.2 })
+      );
+      wing.position.set(px > 0 ? px + 0.62 : px - 0.62, 0.44, 0.12);
+      wing.castShadow = true;
+      darvozaGroup.add(wing);
+    }
+
+    // Overhead Darvoza arch lintel & crisp LABORATORIYA · DARVOZA signboard (double-sided for isometric view)
+    const archBeam = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.16, 0.22), darkSteelMat);
+    archBeam.position.set(0, 1.52, 0);
+    archBeam.castShadow = true;
+    darvozaGroup.add(archBeam);
+
+    const labSignTex = createBannerSignTexture(
+      disposableTextures,
+      'LABORATORIYA',
+      '#e9f5f5',
+      '#2c7a7b',
+      '#164e53',
+      58
+    );
+    const labSignBacking = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.56, 0.12), compoundCapMat);
+    labSignBacking.position.set(0, 1.84, 0);
+    labSignBacking.castShadow = true;
+    darvozaGroup.add(labSignBacking);
+
+    const labSignFront = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.44, 0.46),
+      new THREE.MeshBasicMaterial({ map: labSignTex })
+    );
+    labSignFront.position.set(0, 1.84, 0.065);
+    darvozaGroup.add(labSignFront);
+
+    const labSignBack = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.44, 0.46),
+      new THREE.MeshBasicMaterial({ map: labSignTex })
+    );
+    labSignBack.position.set(0, 1.84, -0.065);
+    labSignBack.rotation.y = Math.PI;
+    darvozaGroup.add(labSignBack);
+
+    scene.add(darvozaGroup);
+
+    // Lab Courtyard 0.074 mm Sample Pouch Unloading Zone right inside Darvoza gate
+    const labUnloadZone = createDashedZoneGroup(2.5, 1.25, 0x2c7a7b);
+    labUnloadZone.position.set(0, 0.07, 11.48);
+    scene.add(labUnloadZone);
+
+    // Twin-Room Laboratoriya Cutaway Building Walls (X ∈ [-6.4, +6.4], Z ∈ [+12.3, +16.6])
+    // North entry wall with doors into Eritish xonasi (-3.2) and Tahlil xonasi (+3.2)
+    addWallWithDoors(
+      -6.4,
+      12.3,
+      6.4,
+      12.3,
+      [
+        { pos: -3.2, width: 1.18 }, // Eritish xonasi entrance
+        { pos: 3.2, width: 1.18 }, // Tahlil xonasi entrance
+      ],
+      1.35,
+      0.92
+    );
+    addWallWithDoors(-6.4, 12.3, -6.4, 16.6, [], 1.32); // West Lab wall
+    addWallWithDoors(6.4, 12.3, 6.4, 16.6, [], 0.36); // East cutaway Lab wall
+    addWallWithDoors(-6.4, 16.6, 6.4, 16.6, [], 0.36); // South cutaway Lab wall
+    // Interior divider between Eritish xonasi (left) and Tahlil xonasi (right) with pass-through door!
+    addWallWithDoors(0.0, 12.3, 0.0, 16.6, [{ pos: 15.1, width: 1.05 }], 0.92, 0.84);
 
     // --- 5. Mount FULL High-Detail 3D Room Assemblies Inside Every Room! ---
     const kesish1Assembly = buildKesishInterior(disposableTextures, 0.5);
@@ -1012,18 +1184,22 @@ export function ComplexScene({
     maydalash1Assembly.group.position.set(0.0, 0, 0.04);
     roomMachineGroups.maydalash_1.add(maydalash1Assembly.group);
 
-    const lab1Assembly = buildLabInterior(disposableTextures, 0.48);
-    lab1Assembly.group.position.set(0.04, 0, 0.1);
-    roomMachineGroups.lab_1.add(lab1Assembly.group);
+    const geologlarAssembly = buildGeologlarInterior(disposableTextures, 0.5);
+    geologlarAssembly.group.position.set(0.0, 0, 0.08);
+    roomMachineGroups.geologlar_xonasi.add(geologlarAssembly.group);
 
-    const lab2Assembly = buildLabInterior(disposableTextures, 0.48);
-    lab2Assembly.group.position.set(0.04, 0, 0.1);
-    roomMachineGroups.lab_2.add(lab2Assembly.group);
+    const eritishAssembly = buildEritishInterior(disposableTextures, 0.48);
+    eritishAssembly.group.position.set(0.0, 0, 0.04);
+    roomMachineGroups.lab_eritish.add(eritishAssembly.group);
 
-    // Detailed Ta’mir ustaxonasi (North-Center Bay: Red Tool Chests, Diagnostic Bench, Spare Saw Blade & Parts)
+    const tahlilAssembly = buildTahlilInterior(disposableTextures, 0.48);
+    tahlilAssembly.group.position.set(0.0, 0, 0.04);
+    roomMachineGroups.lab_tahlil.add(tahlilAssembly.group);
+
+    // Detailed Ta’mir ustaxonasi (ONLY 1 Workshop: South-Right Bay with Tool Chests, Diagnostic Bench, Spare Saw Blade)
     {
       const g = roomMachineGroups.tamir_ustaxonasi;
-      const mechZone = createDashedZoneGroup(2.25, 3.65);
+      const mechZone = createDashedZoneGroup(2.85, 3.85);
       g.add(mechZone);
 
       const redChestMat = new THREE.MeshStandardMaterial({ color: '#c53030', roughness: 0.48 });
@@ -1031,34 +1207,34 @@ export function ComplexScene({
       const silverMat = new THREE.MeshStandardMaterial({ color: '#dce3ea', roughness: 0.28, metalness: 0.65 });
       const yellowMat = new THREE.MeshStandardMaterial({ color: '#f7b724', roughness: 0.4 });
 
-      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 1.12), redChestMat);
-      chest.position.set(-0.78, 0.36, -0.95);
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 1.24), redChestMat);
+      chest.position.set(-0.95, 0.39, -0.95);
       chest.castShadow = true;
       g.add(chest);
-      for (const dy of [0.16, 0.36, 0.56]) {
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.86), silverMat);
-        handle.position.set(-0.49, dy, -0.95);
+      for (const dy of [0.18, 0.39, 0.6]) {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.94), silverMat);
+        handle.position.set(-0.62, dy, -0.95);
         g.add(handle);
       }
 
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.5, 1.45), steelMat);
-      bench.position.set(0.68, 0.25, -0.35);
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 1.65), steelMat);
+      bench.position.set(0.82, 0.26, -0.35);
       bench.castShadow = true;
       g.add(bench);
-      const benchTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.06, 1.52), oakMat);
-      benchTop.position.set(0.68, 0.53, -0.35);
+      const benchTop = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.06, 1.72), oakMat);
+      benchTop.position.set(0.82, 0.55, -0.35);
       g.add(benchTop);
 
       // Spare diamond saw blade & yellow motor housing on diagnostic bench
-      const spareBlade = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 14), silverMat);
-      spareBlade.position.set(0.68, 0.58, -0.68);
+      const spareBlade = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.03, 14), silverMat);
+      spareBlade.position.set(0.82, 0.6, -0.75);
       g.add(spareBlade);
-      const spareMotor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.28), yellowMat);
-      spareMotor.position.set(0.68, 0.66, -0.02);
+      const spareMotor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.32), yellowMat);
+      spareMotor.position.set(0.82, 0.69, 0.05);
       g.add(spareMotor);
     }
 
-    // --- 6. Central Corridor Workers Carrying Core Crates & Pouches Between Ombor Hub and Production Rooms ---
+    // --- 6. Central Corridor & Lab Compound Workers Carrying Core Crates & 0.074 mm Pouches ---
     const overallMat = new THREE.MeshStandardMaterial({ color: '#2f75c4', roughness: 0.65 });
     const shirtMat = new THREE.MeshStandardMaterial({ color: '#eee9df', roughness: 0.78 });
     const hardhatMat = new THREE.MeshStandardMaterial({ color: '#ffd026', roughness: 0.4 });
@@ -1162,9 +1338,9 @@ export function ComplexScene({
       [
         [-0.45, 1.15],
         [-0.45, -0.25],
-        [-4.15, -0.25],
-        [-4.15, -1.5],
-        [-4.15, -0.25],
+        [-4.2, -0.25],
+        [-4.2, -1.5],
+        [-4.2, -0.25],
         [-0.45, -0.25],
       ],
       1.35,
@@ -1177,16 +1353,16 @@ export function ComplexScene({
       [
         [0.45, 1.15],
         [0.45, -0.55],
-        [4.95, -0.55],
-        [4.95, -1.5],
-        [4.95, -0.55],
+        [4.2, -0.55],
+        [4.2, -1.5],
+        [4.2, -0.55],
         [0.45, -0.55],
       ],
       1.32,
       2
     );
 
-    // Ombor Hub <-> Central Corridor <-> Laboratoriya #1 Doorway
+    // Ombor Hub <-> Central Corridor <-> Geologlar xonasi (QA/QC core samples)
     registerCorridorWorker(
       'pouch',
       [
@@ -1197,30 +1373,40 @@ export function ComplexScene({
         [-6.4, 0.25],
         [-0.55, 0.25],
       ],
-      1.26,
+      1.22,
       1
     );
 
-    // Extra corridor runner when Lab #2 is unlocked
+    // Lab Compound Courtyard Runner carrying unloaded 0.074 mm pouches into Eritish xonasi
     registerCorridorWorker(
       'pouch',
       [
-        [0.55, 1.15],
-        [0.55, 0.25],
-        [6.4, 0.25],
-        [6.4, 1.25],
-        [6.4, 0.25],
-        [0.55, 0.25],
+        [0.0, 11.65],
+        [-3.2, 11.65],
+        [-3.2, 12.45],
+        [-3.2, 11.65],
       ],
-      1.28,
-      0,
-      'lab_2'
+      1.25,
+      0
     );
 
-    // --- 7. Front Asphalt Street Haul Trucks Arriving at YUK QABUL & Returning to Konlar ---
+    // Eritish xonasi <-> Tahlil xonasi interior pass-through runner
+    registerCorridorWorker(
+      'pouch',
+      [
+        [-1.15, 15.1],
+        [1.15, 15.1],
+      ],
+      1.12,
+      0
+    );
+
+    // --- 7. Front Asphalt Street Haul Trucks (YUK QABUL) & Yellow 0.074 mm Lab Pouch Shuttle Trucks (Darvoza) ---
     const truckCabMat = new THREE.MeshStandardMaterial({ color: '#f7b724', roughness: 0.44 });
     const truckGlassMat = new THREE.MeshStandardMaterial({ color: '#84c5ec', roughness: 0.25 });
     const tireMat = new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.9 });
+    const pouchPaperMat = new THREE.MeshStandardMaterial({ color: '#f4efe4', roughness: 0.72 });
+    const pouchTealMat = new THREE.MeshStandardMaterial({ color: '#2c7a7b', roughness: 0.5 });
 
     const createDeliveryTruck = (dir: 1 | -1, z: number, startX: number): DeliveryTruck => {
       const g = new THREE.Group();
@@ -1288,10 +1474,87 @@ export function ComplexScene({
     const roadTrucks: DeliveryTruck[] = [];
     for (let i = 0; i < MAX_VISIBLE_TRUCKS; i++) {
       const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-      const laneZ = dir === 1 ? 8.38 : 9.58;
-      const startX = -11.2 + i * 4.4;
+      const laneZ = dir === 1 ? 8.35 : 9.6;
+      const startX = -11.5 + i * 4.4;
       roadTrucks.push(createDeliveryTruck(dir, laneZ, startX));
     }
+
+    // Yellow 0.074 mm Sample Pouch Shuttle Trucks driving from Ombor across the road THROUGH Darvoza gate!
+    interface LabShuttleTruck {
+      group: THREE.Group;
+      wheels: THREE.Mesh[];
+      pouchStack: THREE.Group;
+      phase: 'toGate' | 'enterGate' | 'unloadPause' | 'exitGate' | 'returnDock' | 'loadPause';
+      t: number;
+      speed: number;
+    }
+
+    const createLabPouchTruck = (startPhase: LabShuttleTruck['phase'], startT: number): LabShuttleTruck => {
+      const g = new THREE.Group();
+      g.scale.setScalar(0.68);
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.16, 1.8), darkSteelMat);
+      chassis.position.y = 0.25;
+      chassis.castShadow = true;
+      g.add(chassis);
+
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.34, 1.1), truckCabMat);
+      bed.position.set(0, 0.48, -0.32);
+      bed.castShadow = true;
+      g.add(bed);
+
+      // Stacked 0.074 mm sample pouches visibly riding in the yellow truck bed!
+      const pouchStack = new THREE.Group();
+      for (let py = 0; py < 2; py++) {
+        for (let pz = -1; pz <= 1; pz++) {
+          const p = createSealedPouchMesh(pouchPaperMat, pouchTealMat, truckCabMat);
+          p.position.set(0, 0.66 + py * 0.13, -0.32 + pz * 0.3);
+          pouchStack.add(p);
+        }
+      }
+      g.add(pouchStack);
+
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.56, 0.58), truckCabMat);
+      cab.position.set(0, 0.58, 0.56);
+      cab.castShadow = true;
+      g.add(cab);
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.25, 0.08), truckGlassMat);
+      windshield.position.set(0, 0.66, 0.84);
+      g.add(windshield);
+
+      const wheels: THREE.Mesh[] = [];
+      const wheelGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.14, 12);
+      for (const [wx, wz] of [
+        [0.44, -0.52],
+        [-0.44, -0.52],
+        [0.44, 0.52],
+        [-0.44, 0.52],
+      ] as [number, number][]) {
+        const w = new THREE.Mesh(wheelGeo, tireMat);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(wx, 0.18, wz);
+        g.add(w);
+        wheels.push(w);
+      }
+
+      g.position.set(0, 0.04, 8.2);
+      scene.add(g);
+
+      return {
+        group: g,
+        wheels,
+        pouchStack,
+        phase: startPhase,
+        t: startT,
+        speed: 0.72,
+      };
+    };
+
+    const labShuttleTrucks: LabShuttleTruck[] = [
+      createLabPouchTruck('enterGate', 0.15),
+      createLabPouchTruck('returnDock', 0.3),
+    ];
 
     // --- 8. Tap / Raycast Room Selection ---
     const raycaster = new THREE.Raycaster();
@@ -1474,19 +1737,30 @@ export function ComplexScene({
         boostActive,
       });
 
-      const labParams = {
+      geologlarAssembly.update(dt, now, {
+        geologistCount: currState.geologistCount,
+        geologistLevel: currState.geologistLevel,
         qaqcLevel: currState.qaqcLevel,
-        analyzerLevel: currState.analyzerLevel,
-        workerCount: currState.upgrades.labWorkers,
+        boostActive,
+      });
+
+      eritishAssembly.update(dt, now, {
+        furnaceLevel: currState.furnaceLevel,
+        furnaceSlots: currState.furnaceSlots,
+        workerCount: currState.upgrades.furnaceWorkers,
         labQueue: currState.labQueue,
         boostActive,
-      };
-      lab1Assembly.update(dt, now, labParams);
-      if (roomMachineGroups.lab_2.visible) {
-        lab2Assembly.update(dt, now, labParams);
-      }
+      });
 
-      // 4. Animate Central Corridor Workers
+      tahlilAssembly.update(dt, now, {
+        qaqcLevel: currState.qaqcLevel,
+        analyzerLevel: currState.analyzerLevel,
+        analyzerSlots: currState.analyzerSlots,
+        workerCount: currState.upgrades.labWorkers,
+        boostActive,
+      });
+
+      // 4. Animate Central Corridor & Lab Compound Workers
       corridorWorkers.forEach((w) => {
         const active = !w.requiredBay || currState.unlockedBays.includes(w.requiredBay);
         w.group.visible = active;
@@ -1537,12 +1811,12 @@ export function ComplexScene({
         }
 
         tr.x += tr.dir * tr.speed * boostMult * dt;
-        if (tr.dir === 1 && tr.x > 12.2) {
-          tr.x = -12.2;
+        if (tr.dir === 1 && tr.x > 12.8) {
+          tr.x = -12.8;
           tr.unloadedThisTrip = false;
           tr.cargoCrate.visible = true;
-        } else if (tr.dir === -1 && tr.x < -12.2) {
-          tr.x = 12.2;
+        } else if (tr.dir === -1 && tr.x < -12.8) {
+          tr.x = 12.8;
           tr.cargoCrate.visible = false;
         }
 
@@ -1550,6 +1824,81 @@ export function ComplexScene({
         tr.wheels.forEach((wh) => {
           wh.rotation.z -= dt * 8 * boostMult;
         });
+      });
+
+      // 5B. Animate Yellow 0.074 mm Sample Pouch Shuttle Trucks Driving Ombor -> Road -> Darvoza -> Lab Yard!
+      const activeLabShuttles = currState.truckCount >= 2 || currState.furnaceSlots >= 2 ? 2 : 1;
+      const dockPt = new THREE.Vector3(-1.45, 0.04, 7.88);
+      const gateApproachPt = new THREE.Vector3(0.0, 0.04, 9.45);
+      const labPadPt = new THREE.Vector3(0.0, 0.04, 11.46);
+      const exitLanePt = new THREE.Vector3(1.45, 0.04, 7.88);
+
+      labShuttleTrucks.forEach((st, idx) => {
+        st.group.visible = idx < activeLabShuttles;
+        if (!st.group.visible) return;
+        const step = dt * st.speed * boostMult;
+        let moving = true;
+
+        if (st.phase === 'toGate') {
+          st.pouchStack.visible = true;
+          st.t += step * 0.9;
+          st.group.position.lerpVectors(dockPt, gateApproachPt, Math.min(1, st.t));
+          st.group.rotation.y = Math.atan2(gateApproachPt.x - dockPt.x, gateApproachPt.z - dockPt.z);
+          if (st.t >= 1) {
+            st.phase = 'enterGate';
+            st.t = 0;
+          }
+        } else if (st.phase === 'enterGate') {
+          st.pouchStack.visible = true;
+          st.t += step * 0.85;
+          st.group.position.lerpVectors(gateApproachPt, labPadPt, Math.min(1, st.t));
+          st.group.rotation.y = 0;
+          if (st.t >= 1) {
+            st.phase = 'unloadPause';
+            st.t = 0;
+          }
+        } else if (st.phase === 'unloadPause') {
+          moving = false;
+          st.t += step * 1.1;
+          if (st.t >= 0.45) st.pouchStack.visible = false;
+          if (st.t >= 1) {
+            st.phase = 'exitGate';
+            st.t = 0;
+          }
+        } else if (st.phase === 'exitGate') {
+          st.pouchStack.visible = false;
+          st.t += step * 0.85;
+          st.group.position.lerpVectors(labPadPt, gateApproachPt, Math.min(1, st.t));
+          st.group.rotation.y = Math.PI;
+          if (st.t >= 1) {
+            st.phase = 'returnDock';
+            st.t = 0;
+          }
+        } else if (st.phase === 'returnDock') {
+          st.pouchStack.visible = false;
+          st.t += step * 0.8;
+          const targetPt = idx === 0 ? dockPt : exitLanePt;
+          st.group.position.lerpVectors(gateApproachPt, targetPt, Math.min(1, st.t));
+          st.group.rotation.y = Math.atan2(targetPt.x - gateApproachPt.x, targetPt.z - gateApproachPt.z);
+          if (st.t >= 1) {
+            st.phase = 'loadPause';
+            st.t = 0;
+          }
+        } else {
+          moving = false;
+          st.t += step * 1.2;
+          if (st.t >= 0.5) st.pouchStack.visible = true;
+          if (st.t >= 1) {
+            st.phase = 'toGate';
+            st.t = 0;
+          }
+        }
+
+        if (moving) {
+          st.wheels.forEach((wh) => {
+            wh.rotation.x += dt * 7.5 * boostMult;
+          });
+        }
       });
 
       const konRate =
@@ -1593,26 +1942,31 @@ export function ComplexScene({
         propsRef.current.onMaydalashProduced(pt.x, pt.y);
       }
 
-      const labMult = currState.unlockedBays.includes('lab_2') ? 1.85 : 1.0;
+      const labMult =
+        1.0 +
+        Math.max(0, currState.furnaceSlots - 1) * 0.36 +
+        Math.max(0, currState.analyzerSlots - 1) * 0.42;
       const labSpeed =
-        (0.22 + (currState.qaqcLevel - 1) * 0.05 + (currState.analyzerLevel - 1) * 0.06) *
+        (0.22 +
+          (currState.furnaceLevel - 1) * 0.04 +
+          (currState.qaqcLevel - 1) * 0.04 +
+          (currState.analyzerLevel - 1) * 0.06) *
         labMult *
         boostMult;
       labTimer -= dt * labSpeed;
       if (labTimer <= 0) {
         labTimer = 2.15;
-        const targetLabId =
-          currState.unlockedBays.includes('lab_2') && Math.random() < 0.45 ? 'lab_2' : 'lab_1';
-        const pick = INDOOR_ROOMS.find((r) => r.id === targetLabId) ?? INDOOR_ROOMS[3];
+        const targetLabId: ComplexRoomId = Math.random() < 0.35 ? 'lab_eritish' : 'lab_tahlil';
+        const pick = INDOOR_ROOMS.find((r) => r.id === targetLabId) ?? INDOOR_ROOMS[6];
         const pt = projectToScreen(pick.popupWorld);
         propsRef.current.onLabProduced(pt.x, pt.y);
       }
 
-      // 7. Tight Rectangular Pan Clamping
+      // 7. Tight Rectangular Pan Clamping (Covers Main Building + Separate Walled Lab Compound)
       controls.update();
-      const clampedX = Math.max(-7.2, Math.min(7.2, controls.target.x));
+      const clampedX = Math.max(-7.8, Math.min(7.8, controls.target.x));
       const clampedY = Math.max(0.0, Math.min(0.6, controls.target.y));
-      const clampedZ = Math.max(-5.0, Math.min(7.2, controls.target.z));
+      const clampedZ = Math.max(-5.2, Math.min(15.6, controls.target.z));
       if (
         clampedX !== controls.target.x ||
         clampedY !== controls.target.y ||

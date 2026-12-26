@@ -28,6 +28,9 @@ export const MAX_SAW_SLOTS = 4;
 export const MAX_CRUSHER_SLOTS = 3;
 export const MAX_PULVERIZER_SLOTS = 3;
 export const MAX_RACK_SLOTS = 6;
+export const MAX_GEOLOGISTS = 5;
+export const MAX_FURNACE_SLOTS = 3;
+export const MAX_ANALYZER_SLOTS = 3;
 
 export const UPGRADE_BASE_COST = {
   saw: 300,
@@ -42,8 +45,14 @@ export const UPGRADE_BASE_COST = {
   shelf: 380,
   rackSlot: 460,
   omborWorkers: 300,
+  geologist: 380,
+  geologistLevel: 440,
+  furnace: 460,
+  furnaceSlot: 720,
+  furnaceWorkers: 340,
   qaqc: 480,
   analyzer: 580,
+  analyzerSlot: 840,
   labWorkers: 360,
   rig: 450,
   marking: 340,
@@ -146,7 +155,7 @@ export function createInitialExplorationState(): ExplorationState {
 
 export function createInitialState(): GameState {
   return {
-    version: 7,
+    version: 8,
     companyName: 'GeoMuhandis',
     storyNote:
       'Bankrot bo‘lgan geologik partiya qo‘lingizda. $2,500 boshlang‘ich sarmoya bilan 9 bosqichli majmuani tiklang.',
@@ -165,6 +174,9 @@ export function createInitialState(): GameState {
     shelfLevel: 1,
     qaqcLevel: 1,
     analyzerLevel: 1,
+    furnaceLevel: 1,
+    geologistCount: 1,
+    geologistLevel: 1,
     rigCount: 1,
     markingLevel: 1,
     truckCount: 1,
@@ -173,6 +185,8 @@ export function createInitialState(): GameState {
     crusherSlots: 1,
     pulverizerSlots: 1,
     rackSlots: 2,
+    furnaceSlots: 1,
+    analyzerSlots: 1,
     pendingLogistics: 4,
     activeMine: 'oltin',
     unlockedMines: ['oltin'],
@@ -191,6 +205,7 @@ export function createInitialState(): GameState {
       pulverizer: 1,
       maydalashWorkers: 2,
       omborWorkers: 2,
+      furnaceWorkers: 2,
       labWorkers: 2,
       konWorkers: 2,
     },
@@ -275,12 +290,37 @@ export function getOmborWorkerUpgradeCost(count: number): number {
   return Math.round(UPGRADE_BASE_COST.omborWorkers * Math.pow(1.62, extra));
 }
 
+export function getGeologistHireCost(geologistCount: number): number {
+  return Math.round(UPGRADE_BASE_COST.geologist * Math.pow(1.68, Math.max(0, geologistCount - 1)));
+}
+
+export function getGeologistUpgradeCost(level: number): number {
+  return Math.round(UPGRADE_BASE_COST.geologistLevel * Math.pow(1.58, Math.max(0, level - 1)));
+}
+
+export function getFurnaceUpgradeCost(level: number): number {
+  return Math.round(UPGRADE_BASE_COST.furnace * Math.pow(1.58, Math.max(0, level - 1)));
+}
+
+export function getFurnaceSlotCost(furnaceSlots: number): number {
+  return Math.round(UPGRADE_BASE_COST.furnaceSlot * Math.pow(1.75, Math.max(0, furnaceSlots - 1)));
+}
+
+export function getFurnaceWorkerUpgradeCost(count: number): number {
+  const extra = Math.max(0, count - 2);
+  return Math.round(UPGRADE_BASE_COST.furnaceWorkers * Math.pow(1.62, extra));
+}
+
 export function getQaqcUpgradeCost(level: number): number {
   return Math.round(UPGRADE_BASE_COST.qaqc * Math.pow(1.58, level - 1));
 }
 
 export function getAnalyzerUpgradeCost(level: number): number {
   return Math.round(UPGRADE_BASE_COST.analyzer * Math.pow(1.62, level - 1));
+}
+
+export function getAnalyzerSlotCost(analyzerSlots: number): number {
+  return Math.round(UPGRADE_BASE_COST.analyzerSlot * Math.pow(1.75, Math.max(0, analyzerSlots - 1)));
 }
 
 export function getLabWorkerUpgradeCost(count: number): number {
@@ -339,14 +379,54 @@ export function getAssayPayout(
   analyzerLevel: number,
   qaqcLevel: number,
   activeMine: MineType = 'oltin',
-  richGoldBonus = 0
+  richGoldBonus = 0,
+  furnaceLevel = 1
 ): number {
-  const bonus = (analyzerLevel - 1) * 25 + (qaqcLevel - 1) * 12;
+  const bonus = (analyzerLevel - 1) * 25 + (qaqcLevel - 1) * 12 + (furnaceLevel - 1) * 16;
   return Math.round((BASE_ASSAY_PAYOUT + bonus) * getMinePayoutMultiplier(activeMine, richGoldBonus));
 }
 
-export function getQaqcAccuracy(qaqcLevel: number): number {
-  return Math.min(99.8, Number((94.2 + (qaqcLevel - 1) * 1.35 + Math.random() * 1.1).toFixed(1)));
+export function getGeologistAccuracyBonus(geologistCount: number, geologistLevel: number): number {
+  return Number((Math.max(0, geologistCount - 1) * 0.85 + Math.max(0, geologistLevel - 1) * 0.55).toFixed(2));
+}
+
+export function getErrorPenaltyReductionPct(geologistCount: number, geologistLevel: number): number {
+  return Math.min(85, Math.max(0, geologistCount) * 14 + Math.max(0, geologistLevel - 1) * 8);
+}
+
+export function getExpectedQaqcAccuracy(
+  qaqcLevel: number,
+  geologistCount = 1,
+  geologistLevel = 1
+): number {
+  return Math.min(
+    99.9,
+    Number(
+      (
+        94.1 +
+        (qaqcLevel - 1) * 1.15 +
+        getGeologistAccuracyBonus(geologistCount, geologistLevel)
+      ).toFixed(1)
+    )
+  );
+}
+
+export function getQaqcAccuracy(
+  qaqcLevel: number,
+  geologistCount = 1,
+  geologistLevel = 1
+): number {
+  return Math.min(
+    99.9,
+    Number(
+      (
+        93.6 +
+        (qaqcLevel - 1) * 1.15 +
+        getGeologistAccuracyBonus(geologistCount, geologistLevel) +
+        Math.random() * 0.95
+      ).toFixed(1)
+    )
+  );
 }
 
 export function generateAssayReport(
@@ -356,20 +436,37 @@ export function generateAssayReport(
   activeMine: MineType = 'oltin',
   richGoldBonus = 0,
   variableCost = 14,
-  bonusMult = 1.0
+  bonusMult = 1.0,
+  geologistCount = 1,
+  geologistLevel = 1,
+  furnaceLevel = 1,
+  minRequiredAccuracy = 94.0
 ): AssayReport {
   const mult = getMinePayoutMultiplier(activeMine, richGoldBonus);
   const auVal = ((1.6 + Math.random() * 4.2 + (analyzerLevel - 1) * 0.25) * (activeMine === 'oltin' ? mult : 0.7)).toFixed(2);
   const cuVal = ((0.65 + Math.random() * 1.95) * (activeMine === 'mis' ? 2.1 : 1.0)).toFixed(2);
   const feVal = ((14.2 + Math.random() * 24.5) * (activeMine === 'temir' ? 1.55 : 1.0)).toFixed(1);
+  const accuracyPct = getQaqcAccuracy(qaqcLevel, geologistCount, geologistLevel);
+  const grossPayout = Math.round(
+    getAssayPayout(analyzerLevel, qaqcLevel, activeMine, richGoldBonus, furnaceLevel) * bonusMult
+  );
+  let errorPenalty = 0;
+  if (accuracyPct < minRequiredAccuracy) {
+    const shortfall = minRequiredAccuracy - accuracyPct;
+    const rawPenalty = Math.round(grossPayout * Math.min(0.32, 0.08 + shortfall * 0.06));
+    const reduction = getErrorPenaltyReductionPct(geologistCount, geologistLevel) / 100;
+    errorPenalty = Math.max(0, Math.round(rawPenalty * (1 - reduction)));
+  }
+  const payout = Math.max(Math.round(grossPayout * 0.55), grossPayout - errorPenalty);
   return {
     id,
     auGpt: auVal,
     cuPct: cuVal,
     fePct: feVal,
-    accuracyPct: getQaqcAccuracy(qaqcLevel),
-    payout: Math.round(getAssayPayout(analyzerLevel, qaqcLevel, activeMine, richGoldBonus) * bonusMult),
+    accuracyPct,
+    payout,
     variableCost,
+    errorPenalty,
   };
 }
 
@@ -510,10 +607,24 @@ export function loadGameState(): GameState {
           ? 4
           : fallback.rackSlots;
 
+    const migratedFurnaceSlots =
+      typeof parsed.furnaceSlots === 'number' && Number.isFinite(parsed.furnaceSlots)
+        ? Math.max(1, Math.min(MAX_FURNACE_SLOTS, Math.floor(parsed.furnaceSlots)))
+        : unlockedBays.includes('lab_2')
+          ? 2
+          : fallback.furnaceSlots;
+
+    const migratedAnalyzerSlots =
+      typeof parsed.analyzerSlots === 'number' && Number.isFinite(parsed.analyzerSlots)
+        ? Math.max(1, Math.min(MAX_ANALYZER_SLOTS, Math.floor(parsed.analyzerSlots)))
+        : unlockedBays.includes('lab_2')
+          ? 2
+          : fallback.analyzerSlots;
+
     return {
       ...fallback,
       ...parsed,
-      version: 7,
+      version: 8,
       activeStage: validStage,
       cash: typeof parsed.cash === 'number' && Number.isFinite(parsed.cash) ? parsed.cash : fallback.cash,
       totalEarned:
@@ -568,6 +679,18 @@ export function loadGameState(): GameState {
         typeof parsed.analyzerLevel === 'number' && Number.isFinite(parsed.analyzerLevel)
           ? Math.max(1, Math.floor(parsed.analyzerLevel))
           : fallback.analyzerLevel,
+      furnaceLevel:
+        typeof parsed.furnaceLevel === 'number' && Number.isFinite(parsed.furnaceLevel)
+          ? Math.max(1, Math.floor(parsed.furnaceLevel))
+          : fallback.furnaceLevel,
+      geologistCount:
+        typeof parsed.geologistCount === 'number' && Number.isFinite(parsed.geologistCount)
+          ? Math.max(1, Math.min(MAX_GEOLOGISTS, Math.floor(parsed.geologistCount)))
+          : fallback.geologistCount,
+      geologistLevel:
+        typeof parsed.geologistLevel === 'number' && Number.isFinite(parsed.geologistLevel)
+          ? Math.max(1, Math.floor(parsed.geologistLevel))
+          : fallback.geologistLevel,
       rigCount:
         typeof parsed.rigCount === 'number' && Number.isFinite(parsed.rigCount)
           ? Math.max(1, Math.floor(parsed.rigCount))
@@ -588,6 +711,8 @@ export function loadGameState(): GameState {
       crusherSlots: migratedCrusherSlots,
       pulverizerSlots: migratedPulverizerSlots,
       rackSlots: migratedRackSlots,
+      furnaceSlots: migratedFurnaceSlots,
+      analyzerSlots: migratedAnalyzerSlots,
       pendingLogistics:
         typeof parsed.pendingLogistics === 'number' && Number.isFinite(parsed.pendingLogistics)
           ? Math.max(0, Math.floor(parsed.pendingLogistics))
@@ -632,6 +757,10 @@ export function loadGameState(): GameState {
         omborWorkers: Math.min(
           MAX_VISIBLE_WORKERS,
           Math.max(2, Math.floor(parsed.upgrades?.omborWorkers ?? fallback.upgrades.omborWorkers))
+        ),
+        furnaceWorkers: Math.min(
+          MAX_VISIBLE_WORKERS,
+          Math.max(2, Math.floor(parsed.upgrades?.furnaceWorkers ?? fallback.upgrades.furnaceWorkers))
         ),
         labWorkers: Math.min(
           MAX_VISIBLE_WORKERS,

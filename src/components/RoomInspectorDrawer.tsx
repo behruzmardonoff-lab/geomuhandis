@@ -2,14 +2,21 @@ import { useEffect, useState } from 'react';
 import {
   getRoomIncomePer30s,
   getRoomStarRating,
-  LOCKED_BAY_CATALOG,
 } from '../game/bays';
 import { getMechanicHireCost, MAX_MECHANICS } from '../game/economy';
 import {
   formatMoney,
+  getAnalyzerSlotCost,
   getAnalyzerUpgradeCost,
   getCrusherSlotCost,
   getCrusherUpgradeCost,
+  getErrorPenaltyReductionPct,
+  getExpectedQaqcAccuracy,
+  getFurnaceSlotCost,
+  getFurnaceUpgradeCost,
+  getFurnaceWorkerUpgradeCost,
+  getGeologistHireCost,
+  getGeologistUpgradeCost,
   getKonWorkerUpgradeCost,
   getLabWorkerUpgradeCost,
   getMarkingUpgradeCost,
@@ -27,7 +34,10 @@ import {
   getShelfUpgradeCost,
   getTruckUpgradeCost,
   getWorkerUpgradeCost,
+  MAX_ANALYZER_SLOTS,
   MAX_CRUSHER_SLOTS,
+  MAX_FURNACE_SLOTS,
+  MAX_GEOLOGISTS,
   MAX_PULVERIZER_SLOTS,
   MAX_RACK_SLOTS,
   MAX_SAW_SLOTS,
@@ -65,8 +75,14 @@ interface RoomInspectorDrawerProps {
   onTriggerArbitration: () => void;
   onAddOmborWorker: () => void;
   onBuyTruck: () => void;
+  onHireGeologist: () => void;
+  onUpgradeGeologist: () => void;
+  onUpgradeFurnace: () => void;
+  onBuyFurnaceSlot: () => void;
+  onAddFurnaceWorker: () => void;
   onUpgradeQaqc: () => void;
   onUpgradeAnalyzer: () => void;
+  onBuyAnalyzerSlot: () => void;
   onAddLabWorker: () => void;
   onHireMechanic: () => void;
 }
@@ -95,7 +111,10 @@ const ROOM_TITLES: Record<ComplexRoomId, string> = {
   ombor_ext: 'Ombor kengaytmasi #2',
   maydalash_1: 'Maydalash sexi #1',
   maydalash_2: 'Maydalash sexi #2',
+  geologlar_xonasi: 'Geologlar xonasi',
   tamir_ustaxonasi: 'Ta’mir ustaxonasi',
+  lab_eritish: 'Eritish xonasi (Lab)',
+  lab_tahlil: 'Tahlil xonasi (Lab)',
   lab_1: 'Laboratoriya #1',
   lab_2: 'Laboratoriya #2',
 };
@@ -236,11 +255,18 @@ export function RoomInspectorDrawer({
   onTriggerArbitration,
   onAddOmborWorker,
   onBuyTruck,
+  onHireGeologist,
+  onUpgradeGeologist,
+  onUpgradeFurnace,
+  onBuyFurnaceSlot,
+  onAddFurnaceWorker,
   onUpgradeQaqc,
   onUpgradeAnalyzer,
+  onBuyAnalyzerSlot,
   onAddLabWorker,
   onHireMechanic,
 }: RoomInspectorDrawerProps) {
+  void onRequestUnlockBay;
   const [selectedIdx, setSelectedIdx] = useState(0);
 
   useEffect(() => {
@@ -511,58 +537,176 @@ export function RoomInspectorDrawer({
         onTrigger: onBuyPulverizerSlot,
       },
     ];
-  } else if (roomId === 'lab_1' || roomId === 'lab_2') {
-    staffRole = 'Kimyogar laborantlar';
-    staffCount = state.upgrades.labWorkers;
-    staffEfficiencyPct = 100 + (staffCount - 2) * 18 + (state.unlockedBays.includes('lab_2') ? 85 : 0);
-    staffHireCost = getLabWorkerUpgradeCost(staffCount);
-    onHireStaff = onAddLabWorker;
-    miniGameStage = 'lab';
-
+  } else if (roomId === 'geologlar_xonasi') {
+    const expectedAcc = getExpectedQaqcAccuracy(
+      state.qaqcLevel,
+      state.geologistCount,
+      state.geologistLevel
+    );
+    const penaltyRedPct = getErrorPenaltyReductionPct(state.geologistCount, state.geologistLevel);
+    const geoHireCost = getGeologistHireCost(state.geologistCount);
+    const geoAtMax = state.geologistCount >= MAX_GEOLOGISTS;
+    const geoLvlCost = getGeologistUpgradeCost(state.geologistLevel);
     const qaqcCost = getQaqcUpgradeCost(state.qaqcLevel);
-    const analyzerCost = getAnalyzerUpgradeCost(state.analyzerLevel);
-    const bay2Unlocked = state.unlockedBays.includes('lab_2');
-    const bay2Cost = LOCKED_BAY_CATALOG.lab_2.cost;
+
+    staffRole = `Bosh geologlar · Jarima −${penaltyRedPct}%`;
+    staffCount = state.geologistCount;
+    staffMax = MAX_GEOLOGISTS;
+    staffEfficiencyPct = Math.round(expectedAcc);
+    staffHireCost = geoHireCost;
+    onHireStaff = onHireGeologist;
+    staffBtnLabel = 'Geolog +';
+    miniGameStage = 'lab';
 
     cards = [
       {
-        id: 'qaqc',
+        id: 'geolog_hire',
+        name: 'Geolog +',
+        badge: `${state.geologistCount}/${MAX_GEOLOGISTS}`,
+        subLabel: `Jarima −${penaltyRedPct}%`,
+        icon: 'mark',
+        actionLabel: geoAtMax
+          ? 'Maksimal geolog yollangan'
+          : `Geolog + yollash (${formatMoney(geoHireCost)})`,
+        cost: geoAtMax ? null : geoHireCost,
+        canAct: !geoAtMax && state.cash >= geoHireCost,
+        highlight: !geoAtMax && state.cash >= geoHireCost,
+        onTrigger: onHireGeologist,
+      },
+      {
+        id: 'geolog_lvl',
+        name: 'Geologiya',
+        badge: tierTag(state.geologistLevel),
+        subLabel: `Aniqlik ${expectedAcc}%`,
+        icon: 'mine',
+        actionLabel: `Geolog darajasi (${formatMoney(geoLvlCost)})`,
+        cost: geoLvlCost,
+        canAct: state.cash >= geoLvlCost,
+        onTrigger: onUpgradeGeologist,
+      },
+      {
+        id: 'qaqc_geo',
         name: 'QA/QC',
         badge: tierTag(state.qaqcLevel),
         subLabel: 'Standart/Blank',
         icon: 'qaqc',
-        actionLabel: `Daraja oshirish (${formatMoney(qaqcCost)})`,
+        actionLabel: `QA/QC darajasi (${formatMoney(qaqcCost)})`,
         cost: qaqcCost,
         canAct: state.cash >= qaqcCost,
         onTrigger: onUpgradeQaqc,
       },
+    ];
+  } else if (roomId === 'lab_eritish') {
+    staffRole = 'Eritish pechi operatorlari';
+    staffCount = state.upgrades.furnaceWorkers;
+    staffEfficiencyPct =
+      100 + (staffCount - 2) * 18 + Math.max(0, state.furnaceSlots - 1) * 36;
+    staffHireCost = getFurnaceWorkerUpgradeCost(staffCount);
+    onHireStaff = onAddFurnaceWorker;
+    staffBtnLabel = 'Operator +';
+    miniGameStage = 'lab';
+
+    const furnaceCost = getFurnaceUpgradeCost(state.furnaceLevel);
+    const furnaceSlotCost = getFurnaceSlotCost(state.furnaceSlots);
+    const furnaceAtMax = state.furnaceSlots >= MAX_FURNACE_SLOTS;
+    const qaqcCost = getQaqcUpgradeCost(state.qaqcLevel);
+
+    cards = [
+      {
+        id: 'furnace',
+        name: 'Eritish pechi',
+        badge: tierTag(state.furnaceLevel),
+        subLabel: '1100°C eritish',
+        icon: 'oven',
+        actionLabel: `Pech darajasi (${formatMoney(furnaceCost)})`,
+        cost: furnaceCost,
+        canAct: state.cash >= furnaceCost,
+        onTrigger: onUpgradeFurnace,
+      },
+      {
+        id: 'furnace_slot',
+        name: 'Pech +',
+        badge: `${state.furnaceSlots}/${MAX_FURNACE_SLOTS} ta`,
+        subLabel: furnaceAtMax ? 'Barcha slot faol' : 'Qo‘shimcha pech',
+        icon: 'bay',
+        actionLabel: furnaceAtMax
+          ? 'Maksimal pech o‘rnatilgan'
+          : `Yangi pech qo‘shish (${formatMoney(furnaceSlotCost)})`,
+        cost: furnaceAtMax ? null : furnaceSlotCost,
+        canAct: !furnaceAtMax && state.cash >= furnaceSlotCost,
+        highlight: !furnaceAtMax && state.cash >= furnaceSlotCost,
+        onTrigger: onBuyFurnaceSlot,
+      },
+      {
+        id: 'eritish_qaqc',
+        name: '0.074 mm',
+        badge: `${state.labQueue} paket`,
+        subLabel: 'Darvoza oqimi',
+        icon: 'qaqc',
+        actionLabel: `QA/QC darajasi (${formatMoney(qaqcCost)})`,
+        cost: qaqcCost,
+        canAct: state.cash >= qaqcCost,
+        onTrigger: onUpgradeQaqc,
+      },
+    ];
+  } else if (roomId === 'lab_tahlil' || roomId === 'lab_1' || roomId === 'lab_2') {
+    const expectedAcc = getExpectedQaqcAccuracy(
+      state.qaqcLevel,
+      state.geologistCount,
+      state.geologistLevel
+    );
+    const penaltyRedPct = getErrorPenaltyReductionPct(state.geologistCount, state.geologistLevel);
+
+    staffRole = 'Kimyogar olimlar';
+    staffCount = state.upgrades.labWorkers;
+    staffEfficiencyPct =
+      100 + (staffCount - 2) * 18 + Math.max(0, state.analyzerSlots - 1) * 42;
+    staffHireCost = getLabWorkerUpgradeCost(staffCount);
+    onHireStaff = onAddLabWorker;
+    staffBtnLabel = 'Olim +';
+    miniGameStage = 'lab';
+
+    const qaqcCost = getQaqcUpgradeCost(state.qaqcLevel);
+    const analyzerCost = getAnalyzerUpgradeCost(state.analyzerLevel);
+    const analyzerSlotCost = getAnalyzerSlotCost(state.analyzerSlots);
+    const analyzerAtMax = state.analyzerSlots >= MAX_ANALYZER_SLOTS;
+
+    cards = [
       {
         id: 'analyzer',
-        name: 'Tahlil',
+        name: 'Spektrometr',
         badge: tierTag(state.analyzerLevel),
         subLabel: lastAssay ? `Au ${lastAssay.auGpt} · Cu ${lastAssay.cuPct}%` : 'Au · Cu · Fe',
         icon: 'analyzer',
-        actionLabel: `Daraja oshirish (${formatMoney(analyzerCost)})`,
+        actionLabel: `Spektrometr darajasi (${formatMoney(analyzerCost)})`,
         cost: analyzerCost,
         canAct: state.cash >= analyzerCost,
         onTrigger: onUpgradeAnalyzer,
       },
       {
-        id: 'lab_2_card',
-        name: 'Lab #2',
-        badge: bay2Unlocked ? '×1.85 Faol' : '🔒 Yopiq',
-        subLabel: bay2Unlocked ? '2-spektrometr' : formatMoney(bay2Cost),
+        id: 'analyzer_slot',
+        name: 'Tahlil +',
+        badge: `${state.analyzerSlots}/${MAX_ANALYZER_SLOTS} ta`,
+        subLabel: analyzerAtMax ? 'Barcha slot faol' : 'Qo‘shimcha apparat',
         icon: 'bay',
-        actionLabel: bay2Unlocked
-          ? `Spektrometr + (${formatMoney(analyzerCost)})`
-          : `Lab #2 ochish (${formatMoney(bay2Cost)})`,
-        cost: bay2Unlocked ? analyzerCost : bay2Cost,
-        canAct: bay2Unlocked ? state.cash >= analyzerCost : true,
-        highlight: !bay2Unlocked && state.cash >= bay2Cost,
-        onTrigger: () => {
-          if (bay2Unlocked) onUpgradeAnalyzer();
-          else onRequestUnlockBay('lab_2');
-        },
+        actionLabel: analyzerAtMax
+          ? 'Maksimal spektrometr o‘rnatilgan'
+          : `Yangi spektrometr (${formatMoney(analyzerSlotCost)})`,
+        cost: analyzerAtMax ? null : analyzerSlotCost,
+        canAct: !analyzerAtMax && state.cash >= analyzerSlotCost,
+        highlight: !analyzerAtMax && state.cash >= analyzerSlotCost,
+        onTrigger: onBuyAnalyzerSlot,
+      },
+      {
+        id: 'qaqc',
+        name: 'QA/QC',
+        badge: `${expectedAcc}%`,
+        subLabel: `Jarima −${penaltyRedPct}%`,
+        icon: 'qaqc',
+        actionLabel: `QA/QC darajasi (${formatMoney(qaqcCost)})`,
+        cost: qaqcCost,
+        canAct: state.cash >= qaqcCost,
+        onTrigger: onUpgradeQaqc,
       },
     ];
   } else {

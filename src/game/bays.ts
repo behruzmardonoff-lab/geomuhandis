@@ -117,6 +117,9 @@ export function isComplexRoomUnlocked(state: GameState, roomId: ComplexRoomId): 
     case 'kesish_1':
     case 'ombor_1':
     case 'maydalash_1':
+    case 'geologlar_xonasi':
+    case 'lab_eritish':
+    case 'lab_tahlil':
     case 'lab_1':
       return true;
     case 'kon_mis':
@@ -135,11 +138,12 @@ export function isComplexRoomUnlocked(state: GameState, roomId: ComplexRoomId): 
 
 export const COMPLEX_ROOM_ORDER: ComplexRoomId[] = [
   'kesish_1',
-  'ombor_1',
   'maydalash_1',
-  'lab_1',
-  'lab_2',
+  'geologlar_xonasi',
+  'ombor_1',
   'tamir_ustaxonasi',
+  'lab_eritish',
+  'lab_tahlil',
 ];
 
 export function getUnlockedInspectableRooms(state: GameState): ComplexRoomId[] {
@@ -161,6 +165,9 @@ export function getFullViewStageForRoom(roomId: ComplexRoomId): StageId {
     case 'maydalash_1':
     case 'maydalash_2':
       return 'maydalash';
+    case 'geologlar_xonasi':
+    case 'lab_eritish':
+    case 'lab_tahlil':
     case 'lab_1':
     case 'lab_2':
       return 'lab';
@@ -189,7 +196,11 @@ export function getStageBayMultiplier(state: GameState, stage: 'kon' | 'kesish' 
         Math.max(0, state.pulverizerSlots - 1) * 0.32
       );
     case 'lab':
-      return state.unlockedBays.includes('lab_2') ? 1.85 : 1.0;
+      return (
+        1.0 +
+        Math.max(0, state.furnaceSlots - 1) * 0.36 +
+        Math.max(0, state.analyzerSlots - 1) * 0.42
+      );
   }
 }
 
@@ -229,9 +240,26 @@ export function getRoomStarRating(state: GameState, roomId: ComplexRoomId): numb
         Math.max(0, state.pulverizerSlots - 1);
       return Math.min(5, Math.max(1, Math.floor(score / 2)));
     }
+    case 'geologlar_xonasi': {
+      const score = state.geologistCount + state.geologistLevel + state.qaqcLevel;
+      return Math.min(5, Math.max(1, Math.floor(score / 2)));
+    }
+    case 'lab_eritish': {
+      const score =
+        state.furnaceLevel +
+        state.furnaceSlots +
+        (state.upgrades.furnaceWorkers - 1) +
+        state.qaqcLevel;
+      return Math.min(5, Math.max(1, Math.floor(score / 2)));
+    }
+    case 'lab_tahlil':
     case 'lab_1':
     case 'lab_2': {
-      const score = state.qaqcLevel + state.analyzerLevel + (state.upgrades.labWorkers - 1) + (state.unlockedBays.includes('lab_2') ? 2 : 0);
+      const score =
+        state.qaqcLevel +
+        state.analyzerLevel +
+        state.analyzerSlots +
+        (state.upgrades.labWorkers - 1);
       return Math.min(5, Math.max(1, Math.floor(score / 2)));
     }
     case 'tamir_ustaxonasi':
@@ -296,21 +324,42 @@ export function getRoomIncomePer30s(state: GameState, roomId: ComplexRoomId): nu
         getStageBayMultiplier(state, 'maydalash');
       return Math.round(pouchPay * 4.2 * speed * boostMult);
     }
+    case 'geologlar_xonasi': {
+      const qaBonus = (state.geologistCount * 55 + state.geologistLevel * 38 + state.qaqcLevel * 28);
+      return Math.round(qaBonus * boostMult);
+    }
+    case 'lab_eritish': {
+      const assayPay = getAssayPayout(
+        state.analyzerLevel,
+        state.qaqcLevel,
+        state.activeMine,
+        state.richGoldBonus,
+        state.furnaceLevel
+      );
+      const speed =
+        (1 +
+          (state.furnaceLevel - 1) * 0.22 +
+          (state.upgrades.furnaceWorkers - 2) * 0.16) *
+        (1 + Math.max(0, state.furnaceSlots - 1) * 0.42);
+      return Math.round(assayPay * 1.9 * speed * boostMult);
+    }
+    case 'lab_tahlil':
     case 'lab_1':
     case 'lab_2': {
       const assayPay = getAssayPayout(
         state.analyzerLevel,
         state.qaqcLevel,
         state.activeMine,
-        state.richGoldBonus
+        state.richGoldBonus,
+        state.furnaceLevel
       );
       const speed =
-        1 +
-        (state.qaqcLevel - 1) * 0.2 +
-        (state.analyzerLevel - 1) * 0.24 +
-        (state.upgrades.labWorkers - 2) * 0.16;
-      const factor = roomId === 'lab_2' ? 0.85 : 1.0;
-      return Math.round(assayPay * 3.8 * speed * factor * boostMult);
+        (1 +
+          (state.qaqcLevel - 1) * 0.2 +
+          (state.analyzerLevel - 1) * 0.24 +
+          (state.upgrades.labWorkers - 2) * 0.16) *
+        (1 + Math.max(0, state.analyzerSlots - 1) * 0.48);
+      return Math.round(assayPay * 2.6 * speed * boostMult);
     }
     case 'tamir_ustaxonasi':
       return Math.round((85 + state.mechanicCount * 45) * boostMult);
@@ -324,11 +373,11 @@ export function getTotalComplexIncomePer30s(state: GameState): number {
     getRoomIncomePer30s(state, 'kon_1') +
     getRoomIncomePer30s(state, 'kesish_1') +
     getRoomIncomePer30s(state, 'maydalash_1') +
-    getRoomIncomePer30s(state, 'lab_1');
+    getRoomIncomePer30s(state, 'lab_eritish') +
+    getRoomIncomePer30s(state, 'lab_tahlil');
 
   if (state.unlockedMines.includes('mis')) total += getRoomIncomePer30s(state, 'kon_mis');
   if (state.unlockedMines.includes('temir')) total += getRoomIncomePer30s(state, 'kon_temir');
-  if (state.unlockedBays.includes('lab_2')) total += getRoomIncomePer30s(state, 'lab_2');
 
   return Math.round(total);
 }

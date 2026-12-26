@@ -29,6 +29,9 @@ export type ComplexRoomId =
   | 'ombor_ext'
   | 'maydalash_2'
   | 'tamir_ustaxonasi'
+  | 'geologlar_xonasi'
+  | 'lab_eritish'
+  | 'lab_tahlil'
   | 'lab_1'
   | 'lab_2';
 
@@ -63,6 +66,7 @@ export interface AssayReport {
   accuracyPct: number;
   payout: number;
   variableCost: number;
+  errorPenalty?: number;
 }
 
 export type RandomEventKind =
@@ -122,6 +126,7 @@ export interface UpgradeLevels {
   pulverizer: number;
   maydalashWorkers: number;
   omborWorkers: number;
+  furnaceWorkers: number;
   labWorkers: number;
   konWorkers: number;
 }
@@ -153,6 +158,9 @@ export interface GameState {
   shelfLevel: number;
   qaqcLevel: number;
   analyzerLevel: number;
+  furnaceLevel: number;
+  geologistCount: number;
+  geologistLevel: number;
   rigCount: number;
   markingLevel: number;
   truckCount: number;
@@ -161,6 +169,8 @@ export interface GameState {
   crusherSlots: number;
   pulverizerSlots: number;
   rackSlots: number;
+  furnaceSlots: number;
+  analyzerSlots: number;
   pendingLogistics: number;
   activeMine: MineType;
   unlockedMines: MineType[];
