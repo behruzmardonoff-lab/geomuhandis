@@ -27,7 +27,8 @@ import {
   getPulverizerUpgradeCost,
   getQaqcUpgradeCost,
   getRackSlotCost,
-  getRigUpgradeCost,
+  getRigLevelUpgradeCost,
+  getRigSlotCost,
   getSawSlotCost,
   getSawUpgradeCost,
   getShelfCapacity,
@@ -40,6 +41,7 @@ import {
   MAX_GEOLOGISTS,
   MAX_PULVERIZER_SLOTS,
   MAX_RACK_SLOTS,
+  MAX_RIG_SLOTS,
   MAX_SAW_SLOTS,
   MAX_VISIBLE_WORKERS,
   MINE_CONFIGS,
@@ -56,7 +58,8 @@ interface RoomInspectorDrawerProps {
   onNextRoom: () => void;
   onOpenMiniGame: (stage: StageId) => void;
   onRequestUnlockBay: (roomId: ComplexRoomId) => void;
-  onBuyRig: () => void;
+  onBuyRigSlot: () => void;
+  onUpgradeRig: () => void;
   onUpgradeMarking: () => void;
   onAddKonWorker: () => void;
   onSelectMine: (mine: MineType) => void;
@@ -236,7 +239,8 @@ export function RoomInspectorDrawer({
   onNextRoom,
   onOpenMiniGame,
   onRequestUnlockBay,
-  onBuyRig,
+  onBuyRigSlot,
+  onUpgradeRig,
   onUpgradeMarking,
   onAddKonWorker,
   onSelectMine,
@@ -295,29 +299,46 @@ export function RoomInspectorDrawer({
   let cards: StationCardSpec[] = [];
 
   if (roomId === 'kon_1' || roomId === 'kon_mis' || roomId === 'kon_temir') {
+    const targetMine: MineType = roomMine ?? 'oltin';
+    const slotsForMine = state.mineRigSlots?.[targetMine] ?? state.rigSlots;
+    const rigSlotCost = getRigSlotCost(slotsForMine);
+    const rigSlotsAtMax = slotsForMine >= MAX_RIG_SLOTS;
+    const rigLevelCost = getRigLevelUpgradeCost(state.rigLevel);
+    const markCost = getMarkingUpgradeCost(state.markingLevel);
+    const isThisMineActive = state.activeMine === targetMine;
+
     staffRole = 'Tog‘-kon geologlari';
     staffCount = state.upgrades.konWorkers;
-    staffEfficiencyPct = 100 + (staffCount - 2) * 18 + (state.rigCount - 1) * 15;
+    staffEfficiencyPct = 100 + (staffCount - 2) * 18 + Math.max(0, slotsForMine - 1) * 36;
     staffHireCost = getKonWorkerUpgradeCost(staffCount);
     onHireStaff = onAddKonWorker;
     miniGameStage = 'kon';
 
-    const rigCost = getRigUpgradeCost(state.rigCount);
-    const markCost = getMarkingUpgradeCost(state.markingLevel);
-    const targetMine: MineType = roomMine ?? 'oltin';
-    const isThisMineActive = state.activeMine === targetMine;
-
     cards = [
       {
-        id: 'rig',
+        id: 'rig_level',
         name: 'Burg‘u',
-        badge: `${state.rigCount} ta`,
+        badge: tierTag(state.rigLevel),
         subLabel: 'Kern qazish',
         icon: 'rig',
-        actionLabel: `Burg‘u qo‘shish (${formatMoney(rigCost)})`,
-        cost: rigCost,
-        canAct: state.cash >= rigCost,
-        onTrigger: onBuyRig,
+        actionLabel: `Burg‘u daraja oshirish (${formatMoney(rigLevelCost)})`,
+        cost: rigLevelCost,
+        canAct: state.cash >= rigLevelCost,
+        onTrigger: onUpgradeRig,
+      },
+      {
+        id: 'rig_slot',
+        name: 'Burg‘u +',
+        badge: `${slotsForMine}/${MAX_RIG_SLOTS} ta`,
+        subLabel: rigSlotsAtMax ? 'Barcha slot faol' : 'Qo‘shimcha burg‘u',
+        icon: 'bay',
+        actionLabel: rigSlotsAtMax
+          ? 'Maksimal burg‘u o‘rnatilgan'
+          : `Yangi burg‘u qo‘shish (${formatMoney(rigSlotCost)})`,
+        cost: rigSlotsAtMax ? null : rigSlotCost,
+        canAct: !rigSlotsAtMax && state.cash >= rigSlotCost,
+        highlight: !rigSlotsAtMax && state.cash >= rigSlotCost,
+        onTrigger: onBuyRigSlot,
       },
       {
         id: 'mark',

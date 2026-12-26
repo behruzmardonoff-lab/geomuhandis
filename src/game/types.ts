@@ -162,6 +162,9 @@ export interface GameState {
   geologistCount: number;
   geologistLevel: number;
   rigCount: number;
+  rigLevel: number;
+  rigSlots: number;
+  mineRigSlots: Record<MineType, number>;
   markingLevel: number;
   truckCount: number;
   mechanicCount: number;

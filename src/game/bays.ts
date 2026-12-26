@@ -180,7 +180,7 @@ export function getFullViewStageForRoom(roomId: ComplexRoomId): StageId {
 export function getStageBayMultiplier(state: GameState, stage: 'kon' | 'kesish' | 'ombor' | 'maydalash' | 'lab'): number {
   switch (stage) {
     case 'kon': {
-      let m = 1.0;
+      let m = 1.0 + Math.max(0, state.rigSlots - 1) * 0.36;
       if (state.unlockedMines.includes('mis')) m += 0.35;
       if (state.unlockedMines.includes('temir')) m += 0.5;
       return m;
@@ -209,7 +209,15 @@ export function getRoomStarRating(state: GameState, roomId: ComplexRoomId): numb
     case 'kon_1':
     case 'kon_mis':
     case 'kon_temir': {
-      const score = state.rigCount + state.markingLevel + (state.upgrades.konWorkers - 1) + (state.unlockedMines.length - 1);
+      const targetMine: MineType =
+        roomId === 'kon_mis' ? 'mis' : roomId === 'kon_temir' ? 'temir' : 'oltin';
+      const slotsForMine = state.mineRigSlots?.[targetMine] ?? state.rigSlots;
+      const score =
+        slotsForMine +
+        state.rigLevel +
+        state.markingLevel +
+        (state.upgrades.konWorkers - 1) +
+        (state.unlockedMines.length - 1);
       return Math.min(5, Math.max(1, Math.floor(score / 2)));
     }
     case 'kesish_1':
@@ -278,10 +286,14 @@ export function getRoomIncomePer30s(state: GameState, roomId: ComplexRoomId): nu
     case 'kon_temir': {
       const mine: MineType =
         roomId === 'kon_mis' ? 'mis' : roomId === 'kon_temir' ? 'temir' : state.activeMine;
+      const slotsForMine = state.mineRigSlots?.[mine] ?? state.rigSlots;
       const boxPay = getCoreBoxPayout(state.markingLevel, mine, state.richGoldBonus);
       const cyclesPer30s =
         4.2 *
-        (1 + (state.rigCount - 1) * 0.32 + (state.upgrades.konWorkers - 2) * 0.16) *
+        (1 +
+          Math.max(0, slotsForMine - 1) * 0.36 +
+          Math.max(0, state.rigLevel - 1) * 0.22 +
+          (state.upgrades.konWorkers - 2) * 0.16) *
         (roomId === 'kon_1' ? 1.0 : 0.75);
       return Math.round(boxPay * cyclesPer30s * boostMult);
     }

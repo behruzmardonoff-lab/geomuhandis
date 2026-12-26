@@ -10,11 +10,13 @@ import {
   getOvenUpgradeCost,
   getPulverizerUpgradeCost,
   getQaqcUpgradeCost,
-  getRigUpgradeCost,
+  getRigLevelUpgradeCost,
+  getRigSlotCost,
   getSawUpgradeCost,
   getShelfUpgradeCost,
   getTruckUpgradeCost,
   getWorkerUpgradeCost,
+  MAX_RIG_SLOTS,
   MAX_VISIBLE_WORKERS,
 } from '../game/state';
 import type { ExplorationState, StageId } from '../game/types';
@@ -35,7 +37,8 @@ interface BottomBarProps {
   qaqcLevel: number;
   analyzerLevel: number;
   labWorkerCount: number;
-  rigCount: number;
+  rigSlots: number;
+  rigLevel: number;
   markingLevel: number;
   konWorkerCount: number;
   truckCount: number;
@@ -54,7 +57,8 @@ interface BottomBarProps {
   onUpgradeQaqc: () => void;
   onUpgradeAnalyzer: () => void;
   onAddLabWorker: () => void;
-  onBuyRig: () => void;
+  onBuyRigSlot: () => void;
+  onUpgradeRig: () => void;
   onUpgradeMarking: () => void;
   onAddKonWorker: () => void;
   onBuyTruck: () => void;
@@ -78,7 +82,8 @@ export function BottomBar({
   qaqcLevel,
   analyzerLevel,
   labWorkerCount,
-  rigCount,
+  rigSlots,
+  rigLevel,
   markingLevel,
   konWorkerCount,
   truckCount,
@@ -97,7 +102,8 @@ export function BottomBar({
   onUpgradeQaqc,
   onUpgradeAnalyzer,
   onAddLabWorker,
-  onBuyRig,
+  onBuyRigSlot,
+  onUpgradeRig,
   onUpgradeMarking,
   onAddKonWorker,
   onBuyTruck,
@@ -123,7 +129,9 @@ export function BottomBar({
   const labWorkerCost = getLabWorkerUpgradeCost(labWorkerCount);
   const isLabWorkersMax = labWorkerCount >= MAX_VISIBLE_WORKERS;
 
-  const rigCost = getRigUpgradeCost(rigCount);
+  const rigSlotCost = getRigSlotCost(rigSlots);
+  const isRigSlotsMax = rigSlots >= MAX_RIG_SLOTS;
+  const rigLevelCost = getRigLevelUpgradeCost(rigLevel);
   const markingCost = getMarkingUpgradeCost(markingLevel);
   const konWorkerCost = getKonWorkerUpgradeCost(konWorkerCount);
   const isKonWorkersMax = konWorkerCount >= MAX_VISIBLE_WORKERS;
@@ -135,7 +143,7 @@ export function BottomBar({
     activeStage === 'maydalash'
       ? 'grid-cols-[0.88fr_1.18fr_1.06fr_0.88fr]'
       : activeStage === 'kon'
-        ? 'grid-cols-[0.9fr_0.94fr_1.24fr_0.92fr]'
+        ? 'grid-cols-[0.98fr_0.98fr_1.16fr_0.88fr]'
         : activeStage === 'xarita'
           ? 'grid-cols-[1.24fr_0.94fr_1.06fr_0.76fr]'
           : 'grid-cols-4';
@@ -237,6 +245,95 @@ export function BottomBar({
               </span>
             </button>
           </>
+        ) : activeStage === 'kon' ? (
+          <>
+            {/* Burg‘u + (Buyable Yellow-Dashed Drill Rig Slot 1..4) */}
+            <button
+              id="btn-buy-rig-slot"
+              type="button"
+              onClick={onBuyRigSlot}
+              disabled={isRigSlotsMax || cash < rigSlotCost}
+              className={`flex flex-col items-center justify-center rounded-xl px-1 py-2 text-center transition sm:px-1.5 ${
+                !isRigSlotsMax && cash >= rigSlotCost
+                  ? 'hud-btn-arbitration text-amber-50'
+                  : 'hud-btn text-amber-100'
+              }`}
+            >
+              <div className="flex items-center gap-0.5 text-[10px] font-bold sm:gap-1 sm:text-xs">
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-yellow-300" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 3v18M8 7h8M9 12h6M10 17h4" strokeLinecap="round" />
+                </svg>
+                <span className="truncate">Burg‘u +</span>
+              </div>
+              <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-amber-200">
+                {isRigSlotsMax
+                  ? `${rigSlots}/${MAX_RIG_SLOTS} Maks`
+                  : `${rigSlots}/${MAX_RIG_SLOTS} · ${formatMoney(rigSlotCost)}`}
+              </span>
+            </button>
+
+            {/* Burg‘u Daraja + (Visual Tiers Lv.1-2 -> Lv.3-4 Steel+LED -> Lv.5+ Gold Dual-Mast) */}
+            <button
+              id="btn-upgrade-rig"
+              type="button"
+              onClick={onUpgradeRig}
+              disabled={cash < rigLevelCost}
+              className="hud-btn flex flex-col items-center justify-center rounded-xl px-1 py-2 text-center text-amber-100 sm:px-1.5"
+            >
+              <div className="flex items-center gap-0.5 text-[10px] font-bold sm:gap-1 sm:text-xs">
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 4l6 14H6l6-14z" strokeLinejoin="round" />
+                  <path d="M12 9v5" strokeLinecap="round" />
+                </svg>
+                <span className="truncate">Burg‘u D+</span>
+              </div>
+              <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-amber-300/95">
+                {rigLevel >= 5 ? `D${rigLevel}★` : rigLevel >= 3 ? `D${rigLevel}◆` : `D${rigLevel}`} ·{' '}
+                {formatMoney(rigLevelCost)}
+              </span>
+            </button>
+
+            {/* Markirovka + */}
+            <button
+              id="btn-upgrade-marking"
+              type="button"
+              onClick={onUpgradeMarking}
+              disabled={cash < markingCost}
+              className="hud-btn flex flex-col items-center justify-center rounded-xl px-1 py-2 text-center text-amber-100 sm:px-1.5"
+            >
+              <div className="flex max-w-full items-center gap-0.5 text-[10px] font-bold sm:gap-1 sm:text-xs">
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-orange-300" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M5 4h14v16H5V4zM9 9h6M9 13h6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span className="truncate">Markirovka</span>
+              </div>
+              <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-orange-300/95">
+                D{markingLevel} · {formatMoney(markingCost)}
+              </span>
+            </button>
+
+            {/* Ishchi + (Kon) */}
+            <button
+              id="btn-add-kon-worker"
+              type="button"
+              onClick={onAddKonWorker}
+              disabled={isKonWorkersMax || cash < konWorkerCost}
+              className="hud-btn flex flex-col items-center justify-center rounded-xl px-1 py-2 text-center text-amber-100 sm:px-1.5"
+            >
+              <div className="flex items-center gap-0.5 text-[10px] font-bold sm:gap-1 sm:text-xs">
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-sky-300" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="8" r="3.5" />
+                  <path d="M5 19c0-3.5 3.2-6 7-6s7 2.5 7 6" strokeLinecap="round" />
+                </svg>
+                <span>Ishchi +</span>
+              </div>
+              <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-sky-200/90">
+                {isKonWorkersMax
+                  ? `${konWorkerCount} (Maks)`
+                  : `${konWorkerCount} · ${formatMoney(konWorkerCost)}`}
+              </span>
+            </button>
+          </>
         ) : (
           <>
             {/* 2× Tezlik */}
@@ -260,69 +357,7 @@ export function BottomBar({
               </span>
             </button>
 
-            {activeStage === 'kon' ? (
-              <>
-                {/* Burg‘u + */}
-                <button
-                  id="btn-buy-rig"
-                  type="button"
-                  onClick={onBuyRig}
-                  disabled={cash < rigCost}
-                  className="hud-btn flex flex-col items-center justify-center rounded-xl px-1 py-2 text-center text-amber-100 sm:px-1.5"
-                >
-                  <div className="flex items-center gap-0.5 text-[10px] font-bold sm:gap-1 sm:text-xs">
-                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-yellow-300" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M12 3v18M8 7h8M9 12h6M10 17h4" strokeLinecap="round" />
-                    </svg>
-                    <span>Burg‘u +</span>
-                  </div>
-                  <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-amber-300/95">
-                    {rigCount} · {formatMoney(rigCost)}
-                  </span>
-                </button>
-
-                {/* Markirovka + */}
-                <button
-                  id="btn-upgrade-marking"
-                  type="button"
-                  onClick={onUpgradeMarking}
-                  disabled={cash < markingCost}
-                  className="hud-btn flex flex-col items-center justify-center rounded-xl px-1 py-2 text-center text-amber-100 sm:px-1.5"
-                >
-                  <div className="flex max-w-full items-center gap-0.5 text-[10px] font-bold sm:gap-1 sm:text-xs">
-                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-orange-300" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M5 4h14v16H5V4zM9 9h6M9 13h6" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <span className="truncate">Markirovka +</span>
-                  </div>
-                  <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-orange-300/95">
-                    D{markingLevel} · {formatMoney(markingCost)}
-                  </span>
-                </button>
-
-                {/* Ishchi + (Kon) */}
-                <button
-                  id="btn-add-kon-worker"
-                  type="button"
-                  onClick={onAddKonWorker}
-                  disabled={isKonWorkersMax || cash < konWorkerCost}
-                  className="hud-btn flex flex-col items-center justify-center rounded-xl px-1 py-2 text-center text-amber-100 sm:px-1.5"
-                >
-                  <div className="flex items-center gap-0.5 text-[10px] font-bold sm:gap-1 sm:text-xs">
-                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-sky-300" fill="none" stroke="currentColor" strokeWidth="2">
-                      <circle cx="12" cy="8" r="3.5" />
-                      <path d="M5 19c0-3.5 3.2-6 7-6s7 2.5 7 6" strokeLinecap="round" />
-                    </svg>
-                    <span>Ishchi +</span>
-                  </div>
-                  <span className="font-mono-num mt-0.5 text-[10px] font-semibold text-sky-200/90">
-                    {isKonWorkersMax
-                      ? `${konWorkerCount} (Maks)`
-                      : `${konWorkerCount} · ${formatMoney(konWorkerCost)}`}
-                  </span>
-                </button>
-              </>
-            ) : activeStage === 'maydalash' ? (
+            {activeStage === 'maydalash' ? (
               <>
                 {/* Maydalagich + */}
                 <button

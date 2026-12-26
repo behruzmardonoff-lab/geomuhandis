@@ -59,7 +59,8 @@ import {
   getPulverizerUpgradeCost,
   getQaqcUpgradeCost,
   getRackSlotCost,
-  getRigUpgradeCost,
+  getRigLevelUpgradeCost,
+  getRigSlotCost,
   getSawSlotCost,
   getSawUpgradeCost,
   getShelfCapacity,
@@ -74,6 +75,7 @@ import {
   MAX_GEOLOGISTS,
   MAX_PULVERIZER_SLOTS,
   MAX_RACK_SLOTS,
+  MAX_RIG_SLOTS,
   MAX_SAW_SLOTS,
   MAX_VISIBLE_WORKERS,
   MINE_CONFIGS,
@@ -122,6 +124,7 @@ export function App() {
   const [pendingUnlockRoom, setPendingUnlockRoom] = useState<ComplexRoomId | null>(null);
 
   const [razvedkaOpen, setRazvedkaOpen] = useState(false);
+  const [razvedkaTargetMine, setRazvedkaTargetMine] = useState<MineType | null>(null);
   const [financeOpen, setFinanceOpen] = useState(false);
   const [contractsOpen, setContractsOpen] = useState(false);
   const [miniGameOpen, setMiniGameOpen] = useState(false);
@@ -169,6 +172,9 @@ export function App() {
     state.geologistCount,
     state.geologistLevel,
     state.rigCount,
+    state.rigLevel,
+    state.rigSlots,
+    state.mineRigSlots,
     state.markingLevel,
     state.truckCount,
     state.mechanicCount,
@@ -569,11 +575,14 @@ export function App() {
         if (prev.cash < info.cost) return prev;
         if (info.mineId) {
           if (prev.unlockedMines.includes(info.mineId)) return prev;
+          const nextSlots = prev.mineRigSlots?.[info.mineId] ?? 1;
           return {
             ...prev,
             cash: prev.cash - info.cost,
             unlockedMines: [...prev.unlockedMines, info.mineId],
             activeMine: info.mineId,
+            rigSlots: nextSlots,
+            rigCount: prev.rigCount + 1,
             rockHardness: MINE_CONFIGS[info.mineId].hardness,
             reputation: prev.reputation + 6,
             contracts: updateContractProgress(prev.contracts, (c) =>
@@ -749,12 +758,40 @@ export function App() {
   }, []);
 
   // --- Kon & Xarita Upgrade Handlers ---
-  const handleBuyRig = useCallback(() => {
+  const handleBuyRigSlot = useCallback(() => {
     setState((prev) => {
-      const cost = getRigUpgradeCost(prev.rigCount);
+      const currentSlots = prev.mineRigSlots?.[prev.activeMine] ?? prev.rigSlots;
+      if (currentSlots >= MAX_RIG_SLOTS) return prev;
+      const cost = getRigSlotCost(currentSlots);
       if (prev.cash < cost) return prev;
       geoAudio.playUpgrade();
-      return { ...prev, cash: prev.cash - cost, rigCount: prev.rigCount + 1 };
+      const nextSlots = currentSlots + 1;
+      const nextMineRigSlots: Record<MineType, number> = {
+        oltin: prev.mineRigSlots?.oltin ?? prev.rigSlots,
+        mis: prev.mineRigSlots?.mis ?? 1,
+        temir: prev.mineRigSlots?.temir ?? 1,
+        [prev.activeMine]: nextSlots,
+      };
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        rigSlots: nextSlots,
+        mineRigSlots: nextMineRigSlots,
+        rigCount: prev.rigCount + 1,
+      };
+    });
+  }, []);
+
+  const handleUpgradeRig = useCallback(() => {
+    setState((prev) => {
+      const cost = getRigLevelUpgradeCost(prev.rigLevel);
+      if (prev.cash < cost) return prev;
+      geoAudio.playUpgrade();
+      return {
+        ...prev,
+        cash: prev.cash - cost,
+        rigLevel: prev.rigLevel + 1,
+      };
     });
   }, []);
 
@@ -794,30 +831,46 @@ export function App() {
     setState((prev) => {
       if (!prev.unlockedMines.includes(mine)) return prev;
       geoAudio.playClick();
-      return { ...prev, activeMine: mine, rockHardness: MINE_CONFIGS[mine].hardness };
+      const nextSlots = prev.mineRigSlots?.[mine] ?? 1;
+      return {
+        ...prev,
+        activeMine: mine,
+        rigSlots: nextSlots,
+        rockHardness: MINE_CONFIGS[mine].hardness,
+      };
     });
   }, []);
 
-  const handleUnlockMineOrOpenRazvedka = useCallback((mine: MineType) => {
+  const handleOpenRazvedkaForMine = useCallback((mine: MineType) => {
+    geoAudio.playClick();
+    setRazvedkaTargetMine(mine);
+    setRazvedkaOpen(true);
+  }, []);
+
+  const handleDirectBuyMine = useCallback((mine: MineType) => {
     const curr = stateRef.current;
     const cfg = MINE_CONFIGS[mine];
-    if (curr.cash >= cfg.directBuyCost && !curr.unlockedMines.includes(mine)) {
-      geoAudio.playDiscoveryFanfare();
-      setState((prev) => ({
+    if (curr.cash < cfg.directBuyCost || curr.unlockedMines.includes(mine)) return;
+    geoAudio.playDiscoveryFanfare();
+    setState((prev) => {
+      if (prev.cash < cfg.directBuyCost || prev.unlockedMines.includes(mine)) return prev;
+      const nextSlots = prev.mineRigSlots?.[mine] ?? 1;
+      return {
         ...prev,
         cash: prev.cash - cfg.directBuyCost,
         unlockedMines: [...prev.unlockedMines, mine],
         activeMine: mine,
+        rigSlots: nextSlots,
+        rigCount: prev.rigCount + 1,
         rockHardness: cfg.hardness,
         reputation: prev.reputation + 6,
         contracts: updateContractProgress(prev.contracts, (c) =>
           c.kind === 'discover_mine' ? c.progress + 1 : c.progress
         ),
-      }));
-    } else {
-      geoAudio.playClick();
-      setRazvedkaOpen(true);
-    }
+      };
+    });
+    setRazvedkaOpen(false);
+    setRazvedkaTargetMine(null);
   }, []);
 
   // --- Razvedka Exploration Handlers ---
@@ -872,6 +925,7 @@ export function App() {
           : prev.unlockedMines;
       const unlockedNewMine = nextUnlocked.length > prev.unlockedMines.length;
       const nextActiveMine = exp.targetMine ?? prev.activeMine;
+      const nextSlots = prev.mineRigSlots?.[nextActiveMine] ?? 1;
       const nextRichBonus =
         exp.outcome === 'rich_gold' ? Number((prev.richGoldBonus + 0.25).toFixed(2)) : prev.richGoldBonus;
       return {
@@ -879,6 +933,9 @@ export function App() {
         cash: prev.cash - exp.licenseCost,
         unlockedMines: nextUnlocked,
         activeMine: nextActiveMine,
+        rigSlots: nextSlots,
+        rigCount: unlockedNewMine ? prev.rigCount + 1 : prev.rigCount,
+        rockHardness: MINE_CONFIGS[nextActiveMine].hardness,
         richGoldBonus: nextRichBonus,
         reputation: prev.reputation + 8,
         contracts: unlockedNewMine
@@ -893,6 +950,7 @@ export function App() {
       };
     });
     setRazvedkaOpen(false);
+    setRazvedkaTargetMine(null);
   }, []);
 
   const handleResetSurvey = useCallback(() => {
@@ -1385,16 +1443,20 @@ export function App() {
       {/* Active 3D Scene: ONLY Unified Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines) */}
       {isKonView ? (
         <KonScene
-          rigCount={state.rigCount}
+          rigSlots={state.rigSlots}
+          rigLevel={state.rigLevel}
           markingLevel={state.markingLevel}
           workerCount={state.upgrades.konWorkers}
+          truckCount={state.truckCount}
           boostActive={state.boostRemaining > 0}
           rawCoreQueue={state.rawCoreQueue}
           cash={state.cash}
           activeMine={state.activeMine}
           unlockedMines={state.unlockedMines}
+          explorationState={state.explorationState}
           onSelectMine={handleSelectMine}
-          onUnlockMineOrOpenRazvedka={handleUnlockMineOrOpenRazvedka}
+          onBuyRigSlot={handleBuyRigSlot}
+          onOpenRazvedkaForMine={handleOpenRazvedkaForMine}
           onCoreBoxTagged={handleCoreBoxTagged}
           onDrillPulse={handleDrillPulse}
         />
@@ -1550,11 +1612,15 @@ export function App() {
                   setInspectorOpen(false);
                   setPendingUnlockRoom(id);
                 }}
-                onBuyRig={handleBuyRig}
+                onBuyRigSlot={handleBuyRigSlot}
+                onUpgradeRig={handleUpgradeRig}
                 onUpgradeMarking={handleUpgradeMarking}
                 onAddKonWorker={handleAddKonWorker}
                 onSelectMine={handleSelectMine}
-                onOpenRazvedka={() => setRazvedkaOpen(true)}
+                onOpenRazvedka={() => {
+                  setRazvedkaTargetMine(null);
+                  setRazvedkaOpen(true);
+                }}
                 onUpgradeSaw={handleUpgradeSaw}
                 onBuySawSlot={handleBuySawSlot}
                 onUpgradeOven={handleUpgradeOven}
@@ -1659,17 +1725,35 @@ export function App() {
             </>
           ) : (
             <>
-              {/* Outdoor Konlar Utility Strip (Razvedka + Mini-o‘yin) */}
-              <div className="pointer-events-none fixed inset-x-0 bottom-[80px] z-20 flex justify-center px-3 sm:bottom-[90px]">
+              {/* Outdoor Konlar Fast-Action Utility Strip (2× Tezlik + Razvedka + Mini-o‘yin) */}
+              <div className="pointer-events-none fixed inset-x-0 bottom-[80px] z-20 flex justify-center px-2 sm:bottom-[90px]">
                 <div className="pointer-events-auto flex items-center gap-1.5">
+                  <button
+                    id="btn-kon-boost"
+                    type="button"
+                    disabled={state.boostRemaining > 0}
+                    onClick={handleActivateBoost}
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:px-3 sm:text-xs ${
+                      state.boostRemaining > 0
+                        ? 'hud-btn-boost-active text-amber-50'
+                        : 'hud-glass text-amber-200 hover:border-amber-300/75'
+                    }`}
+                  >
+                    <span>⚡ 2×</span>
+                    <span className="font-mono-num text-[9.5px] text-amber-300">
+                      {state.boostRemaining > 0 ? `${Math.ceil(state.boostRemaining)}s` : 'Tezlik'}
+                    </span>
+                  </button>
+
                   <button
                     id="btn-kon-razvedka"
                     type="button"
                     onClick={() => {
                       geoAudio.playClick();
+                      setRazvedkaTargetMine(null);
                       setRazvedkaOpen(true);
                     }}
-                    className={`flex items-center gap-1 rounded-full px-3 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:text-xs ${
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:px-3 sm:text-xs ${
                       state.explorationState.status === 'discovered'
                         ? 'hud-btn-arbitration text-amber-50'
                         : 'hud-glass text-sky-200 hover:border-sky-300/75'
@@ -1687,9 +1771,9 @@ export function App() {
                     id="btn-open-minigame"
                     type="button"
                     onClick={() => handleOpenMiniGameForStage('kon')}
-                    className="hud-glass flex items-center gap-1.5 rounded-full px-3 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:text-xs"
+                    className="hud-glass flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:px-3 sm:text-xs"
                   >
-                    <span>🎮 Mini-o‘yin (2×)</span>
+                    <span>🎮 Mini-o‘yin</span>
                     {state.bonusRewardRemaining > 0 && (
                       <span className="font-mono-num text-[9.5px] text-amber-300">+25%</span>
                     )}
@@ -1713,7 +1797,8 @@ export function App() {
                 qaqcLevel={state.qaqcLevel}
                 analyzerLevel={state.analyzerLevel}
                 labWorkerCount={state.upgrades.labWorkers}
-                rigCount={state.rigCount}
+                rigSlots={state.rigSlots}
+                rigLevel={state.rigLevel}
                 markingLevel={state.markingLevel}
                 konWorkerCount={state.upgrades.konWorkers}
                 truckCount={state.truckCount}
@@ -1732,11 +1817,15 @@ export function App() {
                 onUpgradeQaqc={handleUpgradeQaqc}
                 onUpgradeAnalyzer={handleUpgradeAnalyzer}
                 onAddLabWorker={handleAddLabWorker}
-                onBuyRig={handleBuyRig}
+                onBuyRigSlot={handleBuyRigSlot}
+                onUpgradeRig={handleUpgradeRig}
                 onUpgradeMarking={handleUpgradeMarking}
                 onAddKonWorker={handleAddKonWorker}
                 onBuyTruck={handleBuyTruck}
-                onOpenRazvedka={() => setRazvedkaOpen(true)}
+                onOpenRazvedka={() => {
+                  setRazvedkaTargetMine(null);
+                  setRazvedkaOpen(true);
+                }}
                 onGoToOmbor={() => handleSelectStage('majmua')}
               />
             </>
@@ -1749,7 +1838,10 @@ export function App() {
         roomId={pendingUnlockRoom}
         cash={state.cash}
         onConfirmUnlock={handleConfirmUnlockBay}
-        onOpenRazvedka={() => setRazvedkaOpen(true)}
+        onOpenRazvedka={() => {
+          setRazvedkaTargetMine(null);
+          setRazvedkaOpen(true);
+        }}
         onClose={() => setPendingUnlockRoom(null)}
       />
 
@@ -1787,11 +1879,16 @@ export function App() {
         unlockedMines={state.unlockedMines}
         richGoldBonus={state.richGoldBonus}
         exploration={state.explorationState}
-        onClose={() => setRazvedkaOpen(false)}
+        highlightedMine={razvedkaTargetMine}
+        onClose={() => {
+          setRazvedkaOpen(false);
+          setRazvedkaTargetMine(null);
+        }}
         onStartSurvey={handleStartSurvey}
         onSeismicPulse={handleSeismicPulse}
         onClaimLicense={handleClaimLicense}
         onResetSurvey={handleResetSurvey}
+        onDirectBuyMine={handleDirectBuyMine}
       />
 
       <BankruptcyModal

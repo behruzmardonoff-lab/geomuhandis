@@ -7,11 +7,13 @@ interface RazvedkaModalProps {
   unlockedMines: MineType[];
   richGoldBonus: number;
   exploration: ExplorationState;
+  highlightedMine?: MineType | null;
   onClose: () => void;
   onStartSurvey: (sectorId: ExplorationSectorId) => void;
   onSeismicPulse: () => void;
   onClaimLicense: () => void;
   onResetSurvey: () => void;
+  onDirectBuyMine?: (mine: MineType) => void;
 }
 
 export function RazvedkaModal({
@@ -20,11 +22,13 @@ export function RazvedkaModal({
   unlockedMines,
   richGoldBonus,
   exploration,
+  highlightedMine = null,
   onClose,
   onStartSurvey,
   onSeismicPulse,
   onClaimLicense,
   onResetSurvey,
+  onDirectBuyMine,
 }: RazvedkaModalProps) {
   if (!open) return null;
 
@@ -53,6 +57,11 @@ export function RazvedkaModal({
       : exploration.outcome === 'temir'
         ? 'Litsenziya olinsa, Temir koni ochiladi (+75% bazaviy daromad).'
         : 'Barcha tahlil daromadlariga doimiy +25% boy ruda bonusi qo‘shiladi.';
+
+  const targetLockedMine =
+    highlightedMine && highlightedMine !== 'oltin' && !unlockedMines.includes(highlightedMine)
+      ? highlightedMine
+      : null;
 
   return (
     <div
@@ -91,13 +100,16 @@ export function RazvedkaModal({
           {(['oltin', 'mis', 'temir'] as MineType[]).map((m) => {
             const unlocked = unlockedMines.includes(m);
             const cfg = MINE_CONFIGS[m];
+            const isTarget = targetLockedMine === m;
             return (
               <span
                 key={m}
                 className={`rounded-full px-2 py-0.5 font-bold ${
                   unlocked
                     ? 'border border-emerald-300/60 bg-emerald-600/30 text-emerald-100'
-                    : 'border border-amber-200/20 bg-black/30 text-amber-100/45'
+                    : isTarget
+                      ? 'border border-amber-300/80 bg-amber-500/25 text-amber-100'
+                      : 'border border-amber-200/20 bg-black/30 text-amber-100/45'
                 }`}
               >
                 {cfg.label} {unlocked ? '✓' : '🔒'}
@@ -110,6 +122,30 @@ export function RazvedkaModal({
             </span>
           )}
         </div>
+
+        {/* Optional Fast Direct License Card when tapping a locked Mis/Temir terrace */}
+        {targetLockedMine && onDirectBuyMine && exploration.status !== 'discovered' && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-300/45 bg-amber-950/35 px-3 py-2">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-extrabold text-amber-100">
+                {MINE_CONFIGS[targetLockedMine].label} koni · Tezkor litsenziya
+              </p>
+              <p className="truncate text-[10px] text-amber-200/75">
+                {MINE_CONFIGS[targetLockedMine].oreLabel} (×
+                {MINE_CONFIGS[targetLockedMine].payoutMult.toFixed(2)})
+              </p>
+            </div>
+            <button
+              id={`btn-direct-buy-${targetLockedMine}`}
+              type="button"
+              disabled={cash < MINE_CONFIGS[targetLockedMine].directBuyCost}
+              onClick={() => onDirectBuyMine(targetLockedMine)}
+              className="hud-btn-arbitration font-mono-num shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-amber-50 disabled:opacity-45"
+            >
+              {formatMoney(MINE_CONFIGS[targetLockedMine].directBuyCost)}
+            </button>
+          </div>
+        )}
 
         {/* Status Body */}
         {exploration.status === 'surveying' ? (
@@ -180,10 +216,16 @@ export function RazvedkaModal({
           <div className="space-y-2">
             {EXPLORATION_SECTORS.map((sector) => {
               const canAfford = cash >= sector.surveyCost;
+              const isHighlighted =
+                targetLockedMine !== null && sector.preferredTarget === targetLockedMine;
               return (
                 <div
                   key={sector.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-300/25 bg-black/30 px-3 py-2"
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                    isHighlighted
+                      ? 'border-emerald-300/65 bg-emerald-950/35'
+                      : 'border-amber-300/25 bg-black/30'
+                  }`}
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-amber-100">{sector.name}</p>

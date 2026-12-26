@@ -22,6 +22,7 @@ export const INITIAL_LAB_QUEUE = 3;
 export const ARBITRATION_COOLDOWN_SECONDS = 20;
 
 export const MAX_VISIBLE_RIGS = 4;
+export const MAX_RIG_SLOTS = 4;
 export const MAX_VISIBLE_TRUCKS = 6;
 export const MAX_VISIBLE_WORKERS = 6;
 export const MAX_SAW_SLOTS = 4;
@@ -55,6 +56,7 @@ export const UPGRADE_BASE_COST = {
   analyzerSlot: 840,
   labWorkers: 360,
   rig: 450,
+  rigSlot: 520,
   marking: 340,
   konWorkers: 280,
   truck: 500,
@@ -155,7 +157,7 @@ export function createInitialExplorationState(): ExplorationState {
 
 export function createInitialState(): GameState {
   return {
-    version: 8,
+    version: 9,
     companyName: 'GeoMuhandis',
     storyNote:
       'Bankrot bo‘lgan geologik partiya qo‘lingizda. $2,500 boshlang‘ich sarmoya bilan 9 bosqichli majmuani tiklang.',
@@ -178,6 +180,13 @@ export function createInitialState(): GameState {
     geologistCount: 1,
     geologistLevel: 1,
     rigCount: 1,
+    rigLevel: 1,
+    rigSlots: 1,
+    mineRigSlots: {
+      oltin: 1,
+      mis: 1,
+      temir: 1,
+    },
     markingLevel: 1,
     truckCount: 1,
     mechanicCount: 0,
@@ -330,6 +339,14 @@ export function getLabWorkerUpgradeCost(count: number): number {
 
 export function getRigUpgradeCost(rigCount: number): number {
   return Math.round(UPGRADE_BASE_COST.rig * Math.pow(1.65, Math.max(0, rigCount - 1)));
+}
+
+export function getRigLevelUpgradeCost(rigLevel: number): number {
+  return Math.round(UPGRADE_BASE_COST.rig * Math.pow(1.58, Math.max(0, rigLevel - 1)));
+}
+
+export function getRigSlotCost(rigSlots: number): number {
+  return Math.round(UPGRADE_BASE_COST.rigSlot * Math.pow(1.75, Math.max(0, rigSlots - 1)));
 }
 
 export function getMarkingUpgradeCost(level: number): number {
@@ -621,10 +638,50 @@ export function loadGameState(): GameState {
           ? 2
           : fallback.analyzerSlots;
 
+    const rawRigCount =
+      typeof parsed.rigCount === 'number' && Number.isFinite(parsed.rigCount)
+        ? Math.max(1, Math.floor(parsed.rigCount))
+        : fallback.rigCount;
+
+    const clampRigSlot = (v: unknown, def: number): number =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.max(1, Math.min(MAX_RIG_SLOTS, Math.floor(v)))
+        : def;
+
+    const legacyActiveSlots =
+      typeof parsed.rigSlots === 'number' && Number.isFinite(parsed.rigSlots)
+        ? Math.max(1, Math.min(MAX_RIG_SLOTS, Math.floor(parsed.rigSlots)))
+        : Math.max(1, Math.min(MAX_RIG_SLOTS, rawRigCount));
+
+    const parsedMineSlots =
+      parsed.mineRigSlots && typeof parsed.mineRigSlots === 'object'
+        ? parsed.mineRigSlots
+        : undefined;
+
+    const migratedMineRigSlots: Record<MineType, number> = {
+      oltin: clampRigSlot(parsedMineSlots?.oltin, activeMine === 'oltin' ? legacyActiveSlots : Math.min(MAX_RIG_SLOTS, rawRigCount)),
+      mis: clampRigSlot(parsedMineSlots?.mis, activeMine === 'mis' ? legacyActiveSlots : 1),
+      temir: clampRigSlot(parsedMineSlots?.temir, activeMine === 'temir' ? legacyActiveSlots : 1),
+    };
+
+    const migratedRigSlots = migratedMineRigSlots[activeMine];
+
+    const migratedRigLevel =
+      typeof parsed.rigLevel === 'number' && Number.isFinite(parsed.rigLevel)
+        ? Math.max(1, Math.floor(parsed.rigLevel))
+        : Math.max(1, rawRigCount > MAX_RIG_SLOTS ? 1 + (rawRigCount - MAX_RIG_SLOTS) : 1);
+
+    const migratedRigCount = Math.max(
+      rawRigCount,
+      migratedMineRigSlots.oltin +
+        (unlockedMines.includes('mis') ? migratedMineRigSlots.mis : 0) +
+        (unlockedMines.includes('temir') ? migratedMineRigSlots.temir : 0)
+    );
+
     return {
       ...fallback,
       ...parsed,
-      version: 8,
+      version: 9,
       activeStage: validStage,
       cash: typeof parsed.cash === 'number' && Number.isFinite(parsed.cash) ? parsed.cash : fallback.cash,
       totalEarned:
@@ -691,10 +748,10 @@ export function loadGameState(): GameState {
         typeof parsed.geologistLevel === 'number' && Number.isFinite(parsed.geologistLevel)
           ? Math.max(1, Math.floor(parsed.geologistLevel))
           : fallback.geologistLevel,
-      rigCount:
-        typeof parsed.rigCount === 'number' && Number.isFinite(parsed.rigCount)
-          ? Math.max(1, Math.floor(parsed.rigCount))
-          : fallback.rigCount,
+      rigCount: migratedRigCount,
+      rigLevel: migratedRigLevel,
+      rigSlots: migratedRigSlots,
+      mineRigSlots: migratedMineRigSlots,
       markingLevel:
         typeof parsed.markingLevel === 'number' && Number.isFinite(parsed.markingLevel)
           ? Math.max(1, Math.floor(parsed.markingLevel))

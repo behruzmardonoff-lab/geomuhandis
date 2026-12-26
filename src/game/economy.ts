@@ -67,6 +67,7 @@ export function getTotalMachineUnits(state: GameState): number {
   const u = state.upgrades;
   return (
     state.rigCount +
+    Math.max(0, state.rigLevel - 1) +
     state.truckCount +
     u.saw +
     u.oven +
