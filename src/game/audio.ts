@@ -46,6 +46,8 @@ class GeoAudioEngine {
     return this.ctx;
   }
 
+  private lastUpgradeMs = -1000;
+
   public playClick(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -68,6 +70,10 @@ class GeoAudioEngine {
 
   /** Single crisp upgrade sound (elastic bounce pop). */
   public playUpgrade(): void {
+    // Guard against double-invocation (e.g. React StrictMode double-running state updaters)
+    const t = performance.now();
+    if (t - this.lastUpgradeMs < 140) return;
+    this.lastUpgradeMs = t;
     this.playUpgradeBounce();
   }
 

@@ -2516,6 +2516,9 @@ export function KonScene({
         propsRef.current.activeMine === 'mis' ? 0xffe1b8 : propsRef.current.activeMine === 'temir' ? 0xf0f6ff : 0xfff2d2
       );
       dayNight.update(dt, (propsRef.current.shiftElapsed ?? 0) / SHIFT_DURATION_SECONDS, biomeSunTint);
+      // Night-shift readability floor so Konlar / Temir never turn muddy or too dark
+      ambientLight.intensity = Math.max(ambientLight.intensity, 0.62);
+      hemiLight.intensity = Math.max(hemiLight.intensity, 0.95);
 
       const {
         state: currState,
