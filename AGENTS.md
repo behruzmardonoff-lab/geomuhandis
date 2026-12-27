@@ -45,3 +45,15 @@
 - Always dispose Three.js geometries, materials, and renderers on room unmount/switch.
 - Keep animations silky-smooth right from frame 1 (workers, belts, rotating blades, steam/dust puffs, floating `+$` popups).
 - Run `npm run build` (`tsc -b && vite build`) after every change — zero TypeScript errors allowed.
+
+## Game Dev Skills (Lightweight, On-Demand)
+Selected skills from https://github.com/gamedev-skills/awesome-gamedev-agent-skills are vendored in `.agents/skills/<name>/SKILL.md` (only these 8; no Godot/Unity/Unreal). Read the relevant SKILL.md only when working on that topic — do not preload them all:
+- `threejs-scene-setup` — renderer/camera/resize/render loop in `src/scenes/`.
+- `threejs-materials-lighting` — materials, lights, shadows, tone mapping (respect Locked Visual Standard).
+- `threejs-gltf-loading` — only if loading models is ever approved (default: procedural, no GLB).
+- `game-feel` — juice: popups, particles, animation, feedback.
+- `game-ui-ux` — HUD, modals, mobile-portrait layout in `src/components/`.
+- `game-visuals` — art direction, palette, readability.
+- `performance-optimization` — draw calls, disposal, mobile FPS.
+- `save-systems` — `localStorage` auto-save/versioning in `src/game/`.
+AGENTS.md rules take precedence over any skill advice.
