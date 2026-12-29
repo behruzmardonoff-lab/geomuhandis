@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BankruptcyModal } from './components/BankruptcyModal';
 import { BayUnlockModal } from './components/BayUnlockModal';
 import { BottomBar } from './components/BottomBar';
@@ -6,6 +6,7 @@ import { ContractsDrawer } from './components/ContractsDrawer';
 import { EventOverlays } from './components/EventOverlays';
 import { FinanceModal } from './components/FinanceModal';
 import { MiniGameModal } from './components/MiniGameModal';
+import { NextObjectivesStrip, type ObjectiveAction } from './components/NextObjectivesStrip';
 import { RazvedkaModal } from './components/RazvedkaModal';
 import { RoomInspectorDrawer } from './components/RoomInspectorDrawer';
 import { TitleScreen } from './components/TitleScreen';
@@ -40,7 +41,6 @@ import {
   BOOST_DURATION_SECONDS,
   createInitialExplorationState,
   EXPLORATION_SECTORS,
-  formatMoney,
   generateAssayReport,
   getAnalyzerUpgradeCost,
   getArbitrationReward,
@@ -146,6 +146,7 @@ export function App() {
   const [razvedkaTargetMine, setRazvedkaTargetMine] = useState<MineType | null>(null);
   const [financeOpen, setFinanceOpen] = useState(false);
   const [contractsOpen, setContractsOpen] = useState(false);
+  const [businessOpen, setBusinessOpen] = useState(false);
   const [miniGameOpen, setMiniGameOpen] = useState(false);
   const [miniGameStageOverride, setMiniGameStageOverride] = useState<StageId | null>(null);
 
@@ -1789,10 +1790,148 @@ export function App() {
     : 'none';
   const claimableContracts = state.contracts.filter((c) => c.progress >= c.target).length;
   const totalIncomePer30s = getTotalComplexIncomePer30s(state);
-  const truckCost = getTruckUpgradeCost(state.truckCount);
-  const nextRigSlotTarget = state.rigSlots < MAX_RIG_SLOTS ? getNextRigSlotTargetId(state.rigSlots) : null;
-  const canBuyRigSlotNow =
-    nextRigSlotTarget !== null && evaluateUnlockConditions(state, nextRigSlotTarget).allMet;
+
+  const hasAffordableBuild = useMemo(() => {
+    const cash = state.cash;
+    if (isKonView) {
+      const activeRigLvl = state.mineRigLevels?.[state.activeMine] ?? state.rigLevel;
+      const nextRigTarget = state.rigSlots < MAX_RIG_SLOTS ? getNextRigSlotTargetId(state.rigSlots) : null;
+      const canBuyRigSlot =
+        nextRigTarget !== null && evaluateUnlockConditions(state, nextRigTarget).allMet;
+      return (
+        canBuyRigSlot ||
+        cash >= getRigLevelUpgradeCost(activeRigLvl) ||
+        cash >= getMarkingUpgradeCost(state.markingLevel) ||
+        cash >= getTruckUpgradeCost(state.truckCount) ||
+        (state.upgrades.konWorkers < MAX_VISIBLE_WORKERS &&
+          cash >= getKonWorkerUpgradeCost(state.upgrades.konWorkers))
+      );
+    }
+
+    const nextSawTarget = state.sawSlots < MAX_SAW_SLOTS ? getNextSawSlotTargetId(state.sawSlots) : null;
+    const nextRackTarget = state.rackSlots < MAX_RACK_SLOTS ? getNextRackSlotTargetId(state.rackSlots) : null;
+    const nextCrusherTarget =
+      state.crusherSlots < MAX_CRUSHER_SLOTS ? getNextCrusherSlotTargetId(state.crusherSlots) : null;
+    const nextPulvTarget =
+      state.pulverizerSlots < MAX_PULVERIZER_SLOTS
+        ? getNextPulverizerSlotTargetId(state.pulverizerSlots)
+        : null;
+    const nextFurnaceTarget =
+      state.furnaceSlots < MAX_FURNACE_SLOTS ? getNextFurnaceSlotTargetId(state.furnaceSlots) : null;
+    const nextAnalyzerTarget =
+      state.analyzerSlots < MAX_ANALYZER_SLOTS ? getNextAnalyzerSlotTargetId(state.analyzerSlots) : null;
+
+    const canUnlockRepair =
+      !state.unlockedBays.includes('tamir_ustaxonasi') &&
+      evaluateUnlockConditions(state, 'repair_workshop').allMet;
+    const canUnlockGeolog =
+      !state.unlockedBays.includes('geologlar_xonasi') &&
+      evaluateUnlockConditions(state, 'geolog_room').allMet;
+
+    return (
+      cash >= getSawUpgradeCost(state.upgrades.saw) ||
+      cash >= getOvenUpgradeCost(state.upgrades.oven) ||
+      cash >= getCrusherUpgradeCost(state.upgrades.crusher) ||
+      cash >= getPulverizerUpgradeCost(state.upgrades.pulverizer) ||
+      cash >= getShelfUpgradeCost(state.shelfLevel) ||
+      cash >= getFurnaceUpgradeCost(state.furnaceLevel) ||
+      cash >= getQaqcUpgradeCost(state.qaqcLevel) ||
+      cash >= getAnalyzerUpgradeCost(state.analyzerLevel) ||
+      cash >= getTruckUpgradeCost(state.truckCount) ||
+      (state.upgrades.workers < MAX_VISIBLE_WORKERS &&
+        cash >= getWorkerUpgradeCost(state.upgrades.workers)) ||
+      (state.upgrades.maydalashWorkers < MAX_VISIBLE_WORKERS &&
+        cash >= getMaydalashWorkerUpgradeCost(state.upgrades.maydalashWorkers)) ||
+      (state.upgrades.omborWorkers < MAX_VISIBLE_WORKERS &&
+        cash >= getOmborWorkerUpgradeCost(state.upgrades.omborWorkers)) ||
+      (state.upgrades.furnaceWorkers < MAX_VISIBLE_WORKERS &&
+        cash >= getFurnaceWorkerUpgradeCost(state.upgrades.furnaceWorkers)) ||
+      (state.upgrades.labWorkers < MAX_VISIBLE_WORKERS &&
+        cash >= getLabWorkerUpgradeCost(state.upgrades.labWorkers)) ||
+      (state.mechanicCount < MAX_MECHANICS && cash >= getMechanicHireCost(state.mechanicCount)) ||
+      (nextSawTarget !== null && evaluateUnlockConditions(state, nextSawTarget).allMet) ||
+      (nextRackTarget !== null && evaluateUnlockConditions(state, nextRackTarget).allMet) ||
+      (nextCrusherTarget !== null && evaluateUnlockConditions(state, nextCrusherTarget).allMet) ||
+      (nextPulvTarget !== null && evaluateUnlockConditions(state, nextPulvTarget).allMet) ||
+      (nextFurnaceTarget !== null && evaluateUnlockConditions(state, nextFurnaceTarget).allMet) ||
+      (nextAnalyzerTarget !== null && evaluateUnlockConditions(state, nextAnalyzerTarget).allMet) ||
+      canUnlockRepair ||
+      canUnlockGeolog
+    );
+  }, [isKonView, state]);
+
+  const handleOpenBuild = useCallback(() => {
+    geoAudio.playClick();
+    setBusinessOpen(false);
+    setPendingUnlockRoom(null);
+    const curr = stateRef.current;
+    if (curr.activeStage === 'kon') {
+      const mineRoom: ComplexRoomId =
+        curr.activeMine === 'mis'
+          ? 'kon_mis'
+          : curr.activeMine === 'temir'
+            ? 'kon_temir'
+            : 'kon_1';
+      setSelectedComplexRoom(mineRoom);
+      setInspectorOpen(true);
+    } else {
+      const targetRoom: ComplexRoomId =
+        selectedComplexRoom && isComplexRoomUnlocked(curr, selectedComplexRoom)
+          ? selectedComplexRoom
+          : 'kesish_1';
+      setSelectedComplexRoom(targetRoom);
+      setInspectorOpen(true);
+    }
+  }, [selectedComplexRoom]);
+
+  const handleSelectObjective = useCallback(
+    (action: ObjectiveAction) => {
+      geoAudio.playClick();
+      setBusinessOpen(false);
+      if (action.kind === 'contracts') {
+        setContractsOpen(true);
+        return;
+      }
+      if (action.kind === 'razvedka') {
+        setRazvedkaTargetMine(action.mine ?? null);
+        setRazvedkaOpen(true);
+        return;
+      }
+      if (action.kind === 'kon_drawer') {
+        const curr = stateRef.current;
+        if (curr.activeStage !== 'kon') {
+          setState((prev) => ({ ...prev, activeStage: 'kon' }));
+        }
+        const mineRoom: ComplexRoomId =
+          curr.activeMine === 'mis'
+            ? 'kon_mis'
+            : curr.activeMine === 'temir'
+              ? 'kon_temir'
+              : 'kon_1';
+        setPendingUnlockRoom(null);
+        setSelectedComplexRoom(mineRoom);
+        setInspectorOpen(true);
+        return;
+      }
+      if (action.kind === 'bay') {
+        if (stateRef.current.activeStage !== 'majmua') {
+          setState((prev) => ({ ...prev, activeStage: 'majmua' }));
+        }
+        setInspectorOpen(false);
+        setSelectedComplexRoom(action.roomId);
+        setPendingUnlockRoom(action.roomId);
+        return;
+      }
+      // action.kind === 'room'
+      if (stateRef.current.activeStage !== 'majmua') {
+        setState((prev) => ({ ...prev, activeStage: 'majmua' }));
+      }
+      setPendingUnlockRoom(null);
+      setSelectedComplexRoom(action.roomId);
+      setInspectorOpen(true);
+    },
+    []
+  );
 
   return (
     <main
@@ -1872,7 +2011,6 @@ export function App() {
       {!showTitle && (
         <>
           <TopHud
-            activeStage={isKonView ? 'kon' : 'majmua'}
             cash={state.cash}
             incomePer30s={totalIncomePer30s}
             coresStored={state.coresStored}
@@ -1880,71 +2018,28 @@ export function App() {
             geologistXp={state.geologistXp}
             geologistLevel={state.geologistLevel}
             reputation={state.reputation}
-            claimableContracts={claimableContracts}
-            activeMine={state.activeMine}
             shiftDay={state.shiftDay}
             shiftElapsed={state.shiftElapsed}
             creditAtRisk={state.credit.isAtRisk}
             lang={state.language}
             tutorialHighlight={activeTutorialHighlight}
             onOpenMenu={handleOpenMenu}
-            onOpenContracts={() => {
-              geoAudio.playClick();
-              setContractsOpen(true);
-            }}
             onOpenFinance={() => {
               geoAudio.playClick();
+              setBusinessOpen(false);
               setFinanceOpen(true);
             }}
           />
 
           <FlyingCoins cash={state.cash} contractsCompleted={state.contractsCompleted} />
 
-          {/* Logical 2-View Switcher: ONLY Majmua (Indoor Complex) ⇄ Konlar (Outdoor Mines & Razvedka) */}
-          <nav
-            id="view-mode-switcher"
-            aria-label="Majmua va Konlar o‘rtasida almashish"
-            className="pointer-events-none fixed inset-x-0 top-[80px] z-20 flex justify-center px-2 sm:top-[92px]"
-          >
-            <div className="hud-glass pointer-events-auto inline-flex items-center gap-1 rounded-full p-1">
-              <button
-                id="tab-view-majmua"
-                type="button"
-                onClick={() => handleSelectStage('majmua')}
-                aria-pressed={!isKonView}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-extrabold tracking-tight transition sm:px-4 sm:text-xs ${
-                  !isKonView
-                    ? 'border border-amber-300/90 bg-gradient-to-b from-amber-500/45 to-amber-800/55 text-amber-50 shadow-[0_0_12px_rgba(245,184,46,0.32)]'
-                    : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
-                }`}
-              >
-                <span>🏢 Majmua</span>
-                {state.arbitrationPending && isKonView && (
-                  <span className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />
-                )}
-              </button>
-
-              <button
-                id="tab-view-konlar"
-                type="button"
-                onClick={() => handleSelectStage('kon')}
-                aria-pressed={isKonView}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-extrabold tracking-tight transition sm:px-4 sm:text-xs ${
-                  isKonView
-                    ? 'border border-yellow-300/90 bg-gradient-to-b from-yellow-500/40 to-amber-800/50 text-yellow-50 shadow-[0_0_12px_rgba(250,204,21,0.3)]'
-                    : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
-                } ${activeTutorialHighlight === 'nav-konlar' ? 'tutorial-highlight-ring' : ''}`}
-              >
-                <span>⛏ Konlar</span>
-                {state.explorationState.status === 'discovered' && (
-                  <span
-                    title="Razvedka natijasi tayyor"
-                    className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
-                  />
-                )}
-              </button>
-            </div>
-          </nav>
+          {/* Compact Next-Objectives Strip right below TopHud */}
+          {!tutorialActive && (
+            <NextObjectivesStrip
+              state={state}
+              onSelectObjective={handleSelectObjective}
+            />
+          )}
 
           <EventOverlays
             activeStage={isKonView ? 'kon' : 'majmua'}
@@ -1961,7 +2056,7 @@ export function App() {
           {(state.boostRemaining > 0 || state.bonusRewardRemaining > 0) && !activeEvent && !shiftToast && (
             <div
               className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center ${
-                isKonView ? 'top-[162px] sm:top-[176px]' : 'top-[120px] sm:top-[132px]'
+                isKonView ? 'top-[160px] sm:top-[174px]' : 'top-[98px] sm:top-[106px]'
               }`}
             >
               <div className="hud-btn-boost-active font-mono-num rounded-full px-3 py-0.5 text-[10.5px] font-bold tracking-wide text-amber-50">
@@ -1972,238 +2067,110 @@ export function App() {
             </div>
           )}
 
-          {!isKonView ? (
-            <>
-              {/* Slide-Up Room Inspector Drawer when tapping any unlocked room in Majmua */}
-              <RoomInspectorDrawer
-                open={inspectorOpen}
-                roomId={selectedComplexRoom}
-                state={state}
-                lastAssay={lastAssay}
-                onClose={handleCloseInspector}
-                onPrevRoom={() => handleCycleInspectorRoom(-1)}
-                onNextRoom={() => handleCycleInspectorRoom(1)}
-                onOpenMiniGame={handleOpenMiniGameForStage}
-                onRequestUnlockBay={(id) => {
-                  geoAudio.playClick();
-                  setInspectorOpen(false);
-                  setPendingUnlockRoom(id);
-                }}
-                onBuyRigSlot={handleBuyRigSlot}
-                onUpgradeRig={handleUpgradeRig}
-                onUpgradeMarking={handleUpgradeMarking}
-                onAddKonWorker={handleAddKonWorker}
-                onSelectMine={handleSelectMine}
-                onOpenRazvedka={() => {
-                  setRazvedkaTargetMine(null);
-                  setRazvedkaOpen(true);
-                }}
-                onUpgradeSaw={handleUpgradeSaw}
-                onBuySawSlot={handleBuySawSlot}
-                onUpgradeOven={handleUpgradeOven}
-                onAddWorker={handleAddWorker}
-                onUpgradeCrusher={handleUpgradeCrusher}
-                onBuyCrusherSlot={handleBuyCrusherSlot}
-                onUpgradePulverizer={handleUpgradePulverizer}
-                onBuyPulverizerSlot={handleBuyPulverizerSlot}
-                onAddMaydalashWorker={handleAddMaydalashWorker}
-                onUpgradeShelf={handleUpgradeShelf}
-                onBuyRackSlot={handleBuyRackSlot}
-                onTriggerArbitration={() => handleRunArbitration()}
-                onAddOmborWorker={handleAddOmborWorker}
-                onBuyTruck={handleBuyTruck}
-                onHireGeologist={handleHireGeologist}
-                onUpgradeGeologist={handleUpgradeGeologist}
-                onUpgradeFurnace={handleUpgradeFurnace}
-                onBuyFurnaceSlot={handleBuyFurnaceSlot}
-                onAddFurnaceWorker={handleAddFurnaceWorker}
-                onUpgradeQaqc={handleUpgradeQaqc}
-                onUpgradeAnalyzer={handleUpgradeAnalyzer}
-                onBuyAnalyzerSlot={handleBuyAnalyzerSlot}
-                onAddLabWorker={handleAddLabWorker}
-                onHireMechanic={handleHireMechanic}
-              />
+          {/* Slide-Up Room / Mine Upgrade Drawer (accessible from 3D tap OR Qurish dock button) */}
+          <RoomInspectorDrawer
+            open={inspectorOpen}
+            roomId={selectedComplexRoom}
+            state={state}
+            lastAssay={lastAssay}
+            onClose={handleCloseInspector}
+            onPrevRoom={() => handleCycleInspectorRoom(-1)}
+            onNextRoom={() => handleCycleInspectorRoom(1)}
+            onOpenMiniGame={handleOpenMiniGameForStage}
+            onRequestUnlockBay={(id) => {
+              geoAudio.playClick();
+              setInspectorOpen(false);
+              setPendingUnlockRoom(id);
+            }}
+            onBuyRigSlot={handleBuyRigSlot}
+            onUpgradeRig={handleUpgradeRig}
+            onUpgradeMarking={handleUpgradeMarking}
+            onAddKonWorker={handleAddKonWorker}
+            onSelectMine={handleSelectMine}
+            onOpenRazvedka={() => {
+              setRazvedkaTargetMine(null);
+              setRazvedkaOpen(true);
+            }}
+            onUpgradeSaw={handleUpgradeSaw}
+            onBuySawSlot={handleBuySawSlot}
+            onUpgradeOven={handleUpgradeOven}
+            onAddWorker={handleAddWorker}
+            onUpgradeCrusher={handleUpgradeCrusher}
+            onBuyCrusherSlot={handleBuyCrusherSlot}
+            onUpgradePulverizer={handleUpgradePulverizer}
+            onBuyPulverizerSlot={handleBuyPulverizerSlot}
+            onAddMaydalashWorker={handleAddMaydalashWorker}
+            onUpgradeShelf={handleUpgradeShelf}
+            onBuyRackSlot={handleBuyRackSlot}
+            onTriggerArbitration={() => handleRunArbitration()}
+            onAddOmborWorker={handleAddOmborWorker}
+            onBuyTruck={handleBuyTruck}
+            onHireGeologist={handleHireGeologist}
+            onUpgradeGeologist={handleUpgradeGeologist}
+            onUpgradeFurnace={handleUpgradeFurnace}
+            onBuyFurnaceSlot={handleBuyFurnaceSlot}
+            onAddFurnaceWorker={handleAddFurnaceWorker}
+            onUpgradeQaqc={handleUpgradeQaqc}
+            onUpgradeAnalyzer={handleUpgradeAnalyzer}
+            onBuyAnalyzerSlot={handleBuyAnalyzerSlot}
+            onAddLabWorker={handleAddLabWorker}
+            onHireMechanic={handleHireMechanic}
+          />
 
-              {/* Compact Majmua Overview Quick Bar (hidden while RoomInspectorDrawer or Tutorial is open) */}
-              {!inspectorOpen && !tutorialActive && (
-                <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-2 pb-2.5 sm:px-4 sm:pb-3.5">
-                  <div className="hud-glass pointer-events-auto grid w-full max-w-md grid-cols-4 gap-1.5 rounded-2xl p-1.5">
-                    <button
-                      id="majmua-boost-btn"
-                      type="button"
-                      onClick={handleActivateBoost}
-                      className={`flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight transition ${
-                        state.boostRemaining > 0
-                          ? 'hud-btn-boost-active text-amber-50'
-                          : 'hud-btn text-amber-100'
-                      }`}
-                    >
-                      <span className="text-[10.5px] font-extrabold">⚡ 2× Tezlik</span>
-                      <span className="font-mono-num text-[8.5px] font-bold text-amber-300">
-                        {state.boostRemaining > 0 ? `${state.boostRemaining.toFixed(0)}s` : 'Bepul'}
-                      </span>
-                    </button>
-
-                    <button
-                      id="majmua-truck-btn"
-                      type="button"
-                      disabled={state.cash < truckCost}
-                      onClick={handleBuyTruck}
-                      className="hud-btn flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight disabled:opacity-45"
-                    >
-                      <span className="text-[10.5px] font-extrabold text-amber-100">
-                        🚚 Yuk m. +
-                      </span>
-                      <span className="font-mono-num text-[8.5px] font-bold text-amber-300">
-                        {formatMoney(truckCost)} ({state.truckCount})
-                      </span>
-                    </button>
-
-                    <button
-                      id="majmua-arbitraj-btn"
-                      type="button"
-                      onClick={() => {
-                        if (state.arbitrationPending) {
-                          handleRunArbitration();
-                        } else {
-                          handleSelectComplexRoom('ombor_1');
-                        }
-                      }}
-                      className={`flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight ${
-                        state.arbitrationPending
-                          ? 'hud-btn-arbitration text-amber-50'
-                          : 'hud-btn text-amber-100'
-                      }`}
-                    >
-                      <span className="text-[10.5px] font-extrabold">⚖ Arbitraj</span>
-                      <span className="font-mono-num text-[8.5px] font-bold text-amber-200/90">
-                        {state.arbitrationPending
-                          ? 'Tayyor!'
-                          : `${Math.ceil(state.arbitrationCooldown)}s`}
-                      </span>
-                    </button>
-
-                    <button
-                      id="majmua-konlar-btn"
-                      type="button"
-                      onClick={() => handleSelectStage('kon')}
-                      className="hud-btn flex h-11 flex-col items-center justify-center rounded-xl px-1 text-center leading-tight text-amber-100"
-                    >
-                      <span className="text-[10.5px] font-extrabold text-yellow-200">
-                        ⛏ Konlar
-                      </span>
-                      <span className="font-mono-num text-[8.5px] font-bold text-amber-200/80">
-                        {state.unlockedMines.length}/3 kon
-                      </span>
-                    </button>
-                  </div>
-                </footer>
-              )}
-            </>
-          ) : !tutorialActive ? (
+          {/* Single Unified 5-Button Bottom Icon Dock (hidden while RoomInspectorDrawer is open) */}
+          {!inspectorOpen && (
             <BottomBar
-              activeStage="kon"
-              topStrip={
-                <div className="flex items-center gap-1.5">
-                  <button
-                    id="btn-kon-boost"
-                    type="button"
-                    disabled={state.boostRemaining > 0}
-                    onClick={handleActivateBoost}
-                    className={`flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:px-3 sm:text-xs ${
-                      state.boostRemaining > 0
-                        ? 'hud-btn-boost-active text-amber-50'
-                        : 'hud-glass text-amber-200 hover:border-amber-300/75'
-                    }`}
-                  >
-                    <span>⚡ 2×</span>
-                    <span className="font-mono-num text-[9.5px] text-amber-300">
-                      {state.boostRemaining > 0 ? `${Math.ceil(state.boostRemaining)}s` : 'Tezlik'}
-                    </span>
-                  </button>
-
-                  <button
-                    id="btn-kon-razvedka"
-                    type="button"
-                    onClick={() => {
-                      geoAudio.playClick();
-                      setRazvedkaTargetMine(null);
-                      setRazvedkaOpen(true);
-                    }}
-                    className={`flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[10.5px] font-bold shadow-md backdrop-blur-md transition sm:px-3 sm:text-xs ${
-                      state.explorationState.status === 'discovered'
-                        ? 'hud-btn-arbitration text-amber-50'
-                        : 'hud-glass text-sky-200 hover:border-sky-300/75'
-                    }`}
-                  >
-                    <span>🧭 Razvedka</span>
-                    {state.explorationState.status === 'surveying' && (
-                      <span className="font-mono-num text-[9.5px] text-amber-300">
-                        {Math.ceil(state.explorationState.remainingSeconds)}s
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    id="btn-open-minigame"
-                    type="button"
-                    onClick={() => handleOpenMiniGameForStage('kon')}
-                    className="hud-glass flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[10.5px] font-bold text-emerald-100 shadow-md backdrop-blur-md transition hover:border-emerald-300/75 sm:px-3 sm:text-xs"
-                  >
-                    <span>🎮 Mini-o‘yin</span>
-                    {state.bonusRewardRemaining > 0 && (
-                      <span className="font-mono-num text-[9.5px] text-amber-300">+25%</span>
-                    )}
-                  </button>
-                </div>
-              }
-              cash={state.cash}
-              sawLevel={state.upgrades.saw}
-              ovenLevel={state.upgrades.oven}
-              workerCount={state.upgrades.workers}
-              crusherLevel={state.upgrades.crusher}
-              pulverizerLevel={state.upgrades.pulverizer}
-              maydalashWorkerCount={state.upgrades.maydalashWorkers}
-              shelfLevel={state.shelfLevel}
-              omborWorkerCount={state.upgrades.omborWorkers}
+              isKonView={isKonView}
+              boostRemaining={state.boostRemaining}
+              claimableContracts={claimableContracts}
+              creditAtRisk={state.credit.isAtRisk}
+              cashNegative={state.cash < 0}
               arbitrationPending={state.arbitrationPending}
               arbitrationCooldown={state.arbitrationCooldown}
-              qaqcLevel={state.qaqcLevel}
-              analyzerLevel={state.analyzerLevel}
-              labWorkerCount={state.upgrades.labWorkers}
-              rigSlots={state.rigSlots}
-              canBuyRigSlot={canBuyRigSlotNow}
-              rigLevel={state.rigLevel}
-              markingLevel={state.markingLevel}
-              konWorkerCount={state.upgrades.konWorkers}
-              truckCount={state.truckCount}
               explorationState={state.explorationState}
-              boostRemaining={state.boostRemaining}
+              hasAffordableBuild={hasAffordableBuild}
+              businessOpen={businessOpen && !tutorialActive}
+              tutorialHighlight={activeTutorialHighlight}
+              onSelectKonlar={() => {
+                setBusinessOpen(false);
+                handleSelectStage('kon');
+              }}
+              onSelectMajmua={() => {
+                setBusinessOpen(false);
+                handleSelectStage('majmua');
+              }}
               onActivateBoost={handleActivateBoost}
-              onUpgradeSaw={handleUpgradeSaw}
-              onUpgradeOven={handleUpgradeOven}
-              onAddWorker={handleAddWorker}
-              onUpgradeCrusher={handleUpgradeCrusher}
-              onUpgradePulverizer={handleUpgradePulverizer}
-              onAddMaydalashWorker={handleAddMaydalashWorker}
-              onUpgradeShelf={handleUpgradeShelf}
-              onTriggerArbitration={() => handleRunArbitration()}
-              onAddOmborWorker={handleAddOmborWorker}
-              onUpgradeQaqc={handleUpgradeQaqc}
-              onUpgradeAnalyzer={handleUpgradeAnalyzer}
-              onAddLabWorker={handleAddLabWorker}
-              onBuyRigSlot={handleBuyRigSlot}
-              onUpgradeRig={handleUpgradeRig}
-              onUpgradeMarking={handleUpgradeMarking}
-              onAddKonWorker={handleAddKonWorker}
-              onBuyTruck={handleBuyTruck}
+              onToggleBusiness={() => {
+                geoAudio.playClick();
+                setBusinessOpen((v) => !v);
+              }}
+              onCloseBusiness={() => setBusinessOpen(false)}
+              onOpenContracts={() => {
+                geoAudio.playClick();
+                setContractsOpen(true);
+              }}
+              onOpenFinance={() => {
+                geoAudio.playClick();
+                setFinanceOpen(true);
+              }}
               onOpenRazvedka={() => {
+                geoAudio.playClick();
                 setRazvedkaTargetMine(null);
                 setRazvedkaOpen(true);
               }}
-              onGoToOmbor={() => handleSelectStage('majmua')}
+              onTriggerArbitration={() => {
+                if (state.arbitrationPending) {
+                  handleRunArbitration();
+                } else {
+                  if (state.activeStage !== 'majmua') {
+                    setState((prev) => ({ ...prev, activeStage: 'majmua' }));
+                  }
+                  handleSelectComplexRoom('ombor_1');
+                }
+              }}
+              onOpenBuild={handleOpenBuild}
             />
-          ) : null}
+          )}
 
           <TutorialOverlay
             active={tutorialActive && !menuOpen}

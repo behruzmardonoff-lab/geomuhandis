@@ -194,7 +194,7 @@ export function TutorialOverlay({
       role="dialog"
       aria-live="polite"
       aria-label="Ekskursiya"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-2.5 pb-2.5 sm:px-4 sm:pb-4"
+      className="pointer-events-none fixed inset-x-0 bottom-[78px] z-40 flex justify-center px-2.5 pb-1 sm:bottom-[84px] sm:px-4"
     >
       <div className="hud-glass pointer-events-auto w-full max-w-md rounded-2xl border border-amber-300/60 p-3 text-amber-50 shadow-[0_12px_36px_rgba(0,0,0,0.58)] sm:p-3.5">
         {/* Top Meta Row: Mascot Name + Step Pill + Skip */}
