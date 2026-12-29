@@ -14,6 +14,7 @@ interface TitleScreenProps {
   onStart: () => void;
   onLoadLast: () => void;
   onStartNew: () => void;
+  onStartTour: () => void;
   onToggleMute: () => void;
   onVolume: (v: number) => void;
   onLanguage: (l: Language) => void;
@@ -34,6 +35,7 @@ export function TitleScreen({
   onStart,
   onLoadLast,
   onStartNew,
+  onStartTour,
   onToggleMute,
   onVolume,
   onLanguage,
@@ -216,6 +218,17 @@ export function TitleScreen({
                 <li key={k}>• {t(lang, k)}</li>
               ))}
             </ul>
+            <button
+              id="btn-guide-start-tour"
+              type="button"
+              onClick={() => {
+                setView('main');
+                onStartTour();
+              }}
+              className="hud-btn-arbitration mt-3.5 w-full rounded-2xl py-2.5 text-xs font-extrabold text-amber-50"
+            >
+              🪖 {t(lang, 'startTour')}
+            </button>
             {backBtn}
           </div>
         )}

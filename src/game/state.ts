@@ -280,6 +280,7 @@ export function createInitialState(): GameState {
     muted: false,
     audioVolume: 0.8,
     language: 'uz',
+    tutorialCompleted: false,
     credit: {
       debt: 0,
       interestRate: 0.08,
@@ -1023,6 +1024,11 @@ export function loadGameState(): GameState {
       audioVolume:
         typeof parsed.audioVolume === 'number' ? Math.min(1, Math.max(0, parsed.audioVolume)) : 0.8,
       language: parsed.language === 'ru' || parsed.language === 'en' ? parsed.language : 'uz',
+      tutorialCompleted:
+        typeof parsed.tutorialCompleted === 'boolean'
+          ? parsed.tutorialCompleted
+          : (typeof parsed.shiftDay === 'number' && Number.isFinite(parsed.shiftDay) && parsed.shiftDay > 2) ||
+            (typeof parsed.totalEarned === 'number' && Number.isFinite(parsed.totalEarned) && parsed.totalEarned >= 500),
       credit: {
         ...fallback.credit,
         ...(parsed.credit ?? {}),

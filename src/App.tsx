@@ -9,8 +9,10 @@ import { MiniGameModal } from './components/MiniGameModal';
 import { RazvedkaModal } from './components/RazvedkaModal';
 import { RoomInspectorDrawer } from './components/RoomInspectorDrawer';
 import { TitleScreen } from './components/TitleScreen';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import { MenuModal } from './components/MenuModal';
 import type { Language } from './game/i18n';
+import { TUTORIAL_STEPS } from './game/tutorialSteps';
 import { TopHud } from './components/TopHud';
 import { geoAudio } from './game/audio';
 import { FlyingCoins } from './components/FlyingCoins';
@@ -125,7 +127,10 @@ export function App() {
   const [showTitle, setShowTitle] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [quitNotice, setQuitNotice] = useState(false);
+  const [tutorialActive, setTutorialActive] = useState(false);
+  const [tutorialStepIndex, setTutorialStepIndex] = useState(0);
   const isPaused = showTitle || menuOpen;
+  const isSimPaused = isPaused || tutorialActive;
   const [hadExistingSave, setHadExistingSave] = useState(() => hasSavedProgress());
 
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
@@ -155,6 +160,8 @@ export function App() {
   stateRef.current = state;
   const eventRef = useRef(activeEvent);
   eventRef.current = activeEvent;
+  const tutorialActiveRef = useRef(tutorialActive);
+  tutorialActiveRef.current = tutorialActive;
 
   // Sync mute state with Web Audio engine
   useEffect(() => {
@@ -242,11 +249,12 @@ export function App() {
     state.muted,
     state.audioVolume,
     state.language,
+    state.tutorialCompleted,
   ]);
 
   // Smooth countdown timer for 2× Tezlik & +25% Mini-game bonus
   useEffect(() => {
-    if (isPaused) return;
+    if (isSimPaused) return;
     if (state.boostRemaining <= 0 && state.bonusRewardRemaining <= 0) return;
     const interval = window.setInterval(() => {
       setState((prev) => ({
@@ -257,11 +265,11 @@ export function App() {
       }));
     }, 100);
     return () => window.clearInterval(interval);
-  }, [isPaused, state.boostRemaining > 0, state.bonusRewardRemaining > 0]);
+  }, [isSimPaused, state.boostRemaining > 0, state.bonusRewardRemaining > 0]);
 
   // End-of-Shift 60s clock & fixed expense settlement
   useEffect(() => {
-    if (isPaused || state.isBankrupt) return;
+    if (isSimPaused || state.isBankrupt) return;
     const timer = window.setInterval(() => {
       setState((prev) => {
         if (prev.isBankrupt) return prev;
@@ -280,7 +288,7 @@ export function App() {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isPaused, state.isBankrupt]);
+  }, [isSimPaused, state.isBankrupt]);
 
   // Auto-hide shift summary toast after 6s
   useEffect(() => {
@@ -291,7 +299,7 @@ export function App() {
 
   // Dynamic Random Events scheduler & countdown
   useEffect(() => {
-    if (isPaused || state.isBankrupt) return;
+    if (isSimPaused || state.isBankrupt) return;
 
     if (activeEvent) {
       const tick = window.setInterval(() => {
@@ -313,7 +321,7 @@ export function App() {
     const res = getResistanceProfile(stateRef.current);
     const delayMs = Math.max(18000, Math.round(34000 - res.scaleIndex * 1800));
     const spawnTimer = window.setTimeout(() => {
-      if (isPaused || stateRef.current.isBankrupt) return;
+      if (isSimPaused || stateRef.current.isBankrupt) return;
       const ev = createRandomEvent(eventIdRef.current++, stateRef.current);
       geoAudio.playAlertBeep();
       setActiveEvent(ev);
@@ -325,11 +333,11 @@ export function App() {
     }, delayMs);
 
     return () => window.clearTimeout(spawnTimer);
-  }, [isPaused, state.isBankrupt, activeEvent?.id]);
+  }, [isSimPaused, state.isBankrupt, activeEvent?.id]);
 
   // Exploration (`Razvedka`) countdown timer
   useEffect(() => {
-    if (isPaused || state.explorationState.status !== 'surveying') return;
+    if (isSimPaused || state.explorationState.status !== 'surveying') return;
     const interval = window.setInterval(() => {
       setState((prev) => {
         if (prev.explorationState.status !== 'surveying') return prev;
@@ -381,11 +389,11 @@ export function App() {
       });
     }, 250);
     return () => window.clearInterval(interval);
-  }, [isPaused, state.explorationState.status]);
+  }, [isSimPaused, state.explorationState.status]);
 
   // Arbitration audit timer
   useEffect(() => {
-    if (state.arbitrationPending || isPaused || state.isBankrupt) return;
+    if (state.arbitrationPending || isSimPaused || state.isBankrupt) return;
     const interval = window.setInterval(() => {
       setState((prev) => {
         if (prev.arbitrationPending) return prev;
@@ -398,11 +406,11 @@ export function App() {
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [state.arbitrationPending, isPaused, state.isBankrupt]);
+  }, [state.arbitrationPending, isSimPaused, state.isBankrupt]);
 
   // Lightweight background upstream flow when viewing a single-room scene
   useEffect(() => {
-    if (isPaused || state.isBankrupt || state.activeStage === 'majmua') return;
+    if (isSimPaused || state.isBankrupt || state.activeStage === 'majmua') return;
     const boostMult = state.boostRemaining > 0 ? 2 : 1;
 
     if (state.activeStage === 'kesish') {
@@ -495,7 +503,7 @@ export function App() {
 
     return undefined;
   }, [
-    isPaused,
+    isSimPaused,
     state.isBankrupt,
     state.activeStage,
     state.rigCount,
@@ -509,6 +517,17 @@ export function App() {
     state.upgrades.maydalashWorkers,
     state.boostRemaining > 0,
   ]);
+
+  // Sync guided onboarding tour step -> view (Majmua/Konlar) & smooth camera room focus
+  useEffect(() => {
+    if (!tutorialActive) return;
+    const step = TUTORIAL_STEPS[tutorialStepIndex];
+    if (!step) return;
+    setInspectorOpen(false);
+    setPendingUnlockRoom(null);
+    setSelectedComplexRoom(step.focusRoomId);
+    setState((prev) => (prev.activeStage === step.stage ? prev : { ...prev, activeStage: step.stage }));
+  }, [tutorialActive, tutorialStepIndex]);
 
   const pushPopup = useCallback(
     (text: string, screenX: number, screenY: number, accent: FloatingPopup['accent'] = 'cash') => {
@@ -526,6 +545,10 @@ export function App() {
     geoAudio.playClick();
     setShowTitle(false);
     setMenuOpen(false);
+    if (!stateRef.current.tutorialCompleted) {
+      setTutorialStepIndex(0);
+      setTutorialActive(true);
+    }
   }, []);
 
   const handleLoadLast = useCallback(() => {
@@ -537,6 +560,10 @@ export function App() {
     setPopups([]);
     setShowTitle(false);
     setMenuOpen(false);
+    if (!loaded.tutorialCompleted) {
+      setTutorialStepIndex(0);
+      setTutorialActive(true);
+    }
   }, []);
 
   const handleStartNewGame = useCallback(() => {
@@ -558,6 +585,50 @@ export function App() {
     setPopups([]);
     setShowTitle(false);
     setMenuOpen(false);
+    setTutorialStepIndex(0);
+    setTutorialActive(true);
+  }, []);
+
+  // --- Interactive Guided Onboarding Tour (`Ekskursiya`) Handlers ---
+  const handleStartTour = useCallback(() => {
+    geoAudio.playClick();
+    setShowTitle(false);
+    setMenuOpen(false);
+    setInspectorOpen(false);
+    setPendingUnlockRoom(null);
+    setFinanceOpen(false);
+    setContractsOpen(false);
+    setRazvedkaOpen(false);
+    setMiniGameOpen(false);
+    setSelectedComplexRoom(null);
+    setTutorialStepIndex(0);
+    setTutorialActive(true);
+  }, []);
+
+  const handleTutorialPrev = useCallback(() => {
+    geoAudio.playClick();
+    setTutorialStepIndex((prev) => Math.max(0, prev - 1));
+  }, []);
+
+  const handleTutorialNext = useCallback(() => {
+    geoAudio.playClick();
+    setTutorialStepIndex((prev) => Math.min(TUTORIAL_STEPS.length - 1, prev + 1));
+  }, []);
+
+  const handleTutorialJump = useCallback((idx: number) => {
+    geoAudio.playClick();
+    setTutorialStepIndex(Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, idx)));
+  }, []);
+
+  const handleFinishOrSkipTour = useCallback(() => {
+    geoAudio.playUpgrade();
+    setTutorialActive(false);
+    setSelectedComplexRoom(null);
+    setState((prev) => ({
+      ...prev,
+      activeStage: 'majmua',
+      tutorialCompleted: true,
+    }));
   }, []);
 
   const handleOpenMenu = useCallback(() => {
@@ -623,6 +694,7 @@ export function App() {
 
   // --- Unified Majmua Room Tap, Drawer Cycling & Locked Bay Purchase ---
   const handleSelectComplexRoom = useCallback((roomId: ComplexRoomId) => {
+    if (tutorialActiveRef.current) return;
     geoAudio.playClick();
     const curr = stateRef.current;
     if (isComplexRoomUnlocked(curr, roomId)) {
@@ -1476,7 +1548,7 @@ export function App() {
 
   const handleCoreBoxTagged = useCallback(
     (screenX: number, screenY: number) => {
-      if (showTitle || stateRef.current.isBankrupt || isStageBlocked('kon')) return;
+      if (showTitle || tutorialActiveRef.current || stateRef.current.isBankrupt || isStageBlocked('kon')) return;
       const curr = stateRef.current;
       // Real Ombor queue bottleneck: throttle mining & unloading when Ombor is full
       if (isOmborFull(curr)) {
@@ -1522,11 +1594,11 @@ export function App() {
   );
 
   const handleDrillPulse = useCallback(() => {
-    if (!showTitle) geoAudio.playDrillImpact();
+    if (!showTitle && !tutorialActiveRef.current) geoAudio.playDrillImpact();
   }, [showTitle]);
 
   const handleTruckDelivery = useCallback(() => {
-    if (showTitle || stateRef.current.isBankrupt) return;
+    if (showTitle || tutorialActiveRef.current || stateRef.current.isBankrupt) return;
     setState((prev) => {
       if (isOmborFull(prev)) return prev;
       const cleared = Math.min(prev.pendingLogistics, Math.max(1, prev.truckCount));
@@ -1685,6 +1757,7 @@ export function App() {
   // Unified Majmua combined pipeline handlers
   const handleComplexKesishProduced = useCallback(
     (screenX: number, screenY: number) => {
+      if (tutorialActiveRef.current) return;
       handleHalfCoreStored();
       handleCrateDelivered(screenX, screenY);
     },
@@ -1693,6 +1766,7 @@ export function App() {
 
   const handleComplexMaydalashProduced = useCallback(
     (screenX: number, screenY: number) => {
+      if (tutorialActiveRef.current) return;
       handleConsumeDried();
       handleDuplicateStored();
       handlePouchDelivered(screenX, screenY);
@@ -1702,6 +1776,7 @@ export function App() {
 
   const handleComplexLabProduced = useCallback(
     (screenX: number, screenY: number) => {
+      if (tutorialActiveRef.current) return;
       handleConsumeLabQueue();
       handleAssayCompleted(screenX, screenY);
     },
@@ -1709,6 +1784,9 @@ export function App() {
   );
 
   const isKonView = state.activeStage === 'kon';
+  const activeTutorialHighlight = tutorialActive
+    ? (TUTORIAL_STEPS[tutorialStepIndex]?.highlightTarget ?? 'none')
+    : 'none';
   const claimableContracts = state.contracts.filter((c) => c.progress >= c.target).length;
   const totalIncomePer30s = getTotalComplexIncomePer30s(state);
   const truckCost = getTruckUpgradeCost(state.truckCount);
@@ -1808,6 +1886,7 @@ export function App() {
             shiftElapsed={state.shiftElapsed}
             creditAtRisk={state.credit.isAtRisk}
             lang={state.language}
+            tutorialHighlight={activeTutorialHighlight}
             onOpenMenu={handleOpenMenu}
             onOpenContracts={() => {
               geoAudio.playClick();
@@ -1854,7 +1933,7 @@ export function App() {
                   isKonView
                     ? 'border border-yellow-300/90 bg-gradient-to-b from-yellow-500/40 to-amber-800/50 text-yellow-50 shadow-[0_0_12px_rgba(250,204,21,0.3)]'
                     : 'border border-transparent text-amber-100/75 hover:bg-amber-400/10 hover:text-amber-100'
-                }`}
+                } ${activeTutorialHighlight === 'nav-konlar' ? 'tutorial-highlight-ring' : ''}`}
               >
                 <span>⛏ Konlar</span>
                 {state.explorationState.status === 'discovered' && (
@@ -1945,8 +2024,8 @@ export function App() {
                 onHireMechanic={handleHireMechanic}
               />
 
-              {/* Compact Majmua Overview Quick Bar (hidden while RoomInspectorDrawer is open) */}
-              {!inspectorOpen && (
+              {/* Compact Majmua Overview Quick Bar (hidden while RoomInspectorDrawer or Tutorial is open) */}
+              {!inspectorOpen && !tutorialActive && (
                 <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-2 pb-2.5 sm:px-4 sm:pb-3.5">
                   <div className="hud-glass pointer-events-auto grid w-full max-w-md grid-cols-4 gap-1.5 rounded-2xl p-1.5">
                     <button
@@ -2021,7 +2100,7 @@ export function App() {
                 </footer>
               )}
             </>
-          ) : (
+          ) : !tutorialActive ? (
             <BottomBar
               activeStage="kon"
               topStrip={
@@ -2124,7 +2203,18 @@ export function App() {
               }}
               onGoToOmbor={() => handleSelectStage('majmua')}
             />
-          )}
+          ) : null}
+
+          <TutorialOverlay
+            active={tutorialActive && !menuOpen}
+            stepIndex={tutorialStepIndex}
+            lang={state.language}
+            onPrev={handleTutorialPrev}
+            onNext={handleTutorialNext}
+            onJumpToStep={handleTutorialJump}
+            onSkip={handleFinishOrSkipTour}
+            onFinish={handleFinishOrSkipTour}
+          />
         </>
       )}
 
@@ -2201,6 +2291,7 @@ export function App() {
         onToggleMute={handleToggleMute}
         onVolume={handleVolume}
         onResume={handleCloseMenu}
+        onStartTour={handleStartTour}
         onToTitle={handleMenuToTitle}
       />
 
@@ -2217,6 +2308,7 @@ export function App() {
           onStart={handleContinueGame}
           onLoadLast={handleLoadLast}
           onStartNew={handleStartNewGame}
+          onStartTour={handleStartTour}
           onToggleMute={handleToggleMute}
           onVolume={handleVolume}
           onLanguage={handleLanguage}

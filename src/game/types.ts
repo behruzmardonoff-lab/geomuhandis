@@ -209,6 +209,7 @@ export interface GameState {
   muted: boolean;
   audioVolume: number;
   language: 'uz' | 'ru' | 'en';
+  tutorialCompleted: boolean;
   credit: CreditState;
   rockHardness: number;
   savedAt: number;

@@ -1,6 +1,7 @@
 import { SHIFT_DURATION_SECONDS } from '../game/economy';
 import { formatMoney, getGeologistXpThreshold, MINE_CONFIGS } from '../game/state';
 import { t, type Language } from '../game/i18n';
+import type { TutorialHighlightTarget } from '../game/tutorialSteps';
 import type { MineType, StageId } from '../game/types';
 
 interface TopHudProps {
@@ -18,6 +19,7 @@ interface TopHudProps {
   shiftElapsed: number;
   creditAtRisk: boolean;
   lang: Language;
+  tutorialHighlight?: TutorialHighlightTarget;
   onOpenMenu: () => void;
   onOpenContracts: () => void;
   onOpenFinance: () => void;
@@ -48,10 +50,12 @@ export function TopHud({
   shiftElapsed,
   creditAtRisk,
   lang,
+  tutorialHighlight = 'none',
   onOpenMenu,
   onOpenContracts,
   onOpenFinance,
 }: TopHudProps) {
+  const highlightTopHud = tutorialHighlight === 'top-hud-all';
   const mineLabel = MINE_CONFIGS[activeMine]?.label ?? 'Oltin';
   const shiftFrac = Math.min(1, Math.max(0, shiftElapsed / SHIFT_DURATION_SECONDS));
   const ringR = 10;
@@ -84,7 +88,11 @@ export function TopHud({
           <div className="hidden h-6 w-px bg-amber-300/20 sm:block" />
 
           {/* Cash + Live Rate */}
-          <div className="flex flex-col leading-tight">
+          <div
+            className={`flex flex-col leading-tight ${
+              highlightTopHud ? 'tutorial-highlight-ring rounded-xl px-1.5 py-0.5' : ''
+            }`}
+          >
             <span
               id="hud-cash-value"
               className={`font-mono-num whitespace-nowrap text-xs font-extrabold sm:text-sm ${
@@ -108,7 +116,9 @@ export function TopHud({
           <div
             id="hud-smena-pill"
             title={`Smena #${shiftDay}`}
-            className="flex h-8 items-center gap-1 rounded-xl border border-amber-300/30 bg-black/30 px-1.5"
+            className={`flex h-8 items-center gap-1 rounded-xl border border-amber-300/30 bg-black/30 px-1.5 ${
+              highlightTopHud ? 'tutorial-highlight-ring' : ''
+            }`}
           >
             <span className="relative flex h-6 w-6 shrink-0 items-center justify-center">
               <svg viewBox="0 0 24 24" className="h-6 w-6 -rotate-90">
@@ -151,7 +161,7 @@ export function TopHud({
               claimableContracts > 0
                 ? 'hud-btn-arbitration text-amber-50'
                 : 'hud-btn text-amber-100'
-            }`}
+            } ${highlightTopHud ? 'tutorial-highlight-ring' : ''}`}
           >
             <span className="whitespace-nowrap">{t(lang, 'hudContracts')}</span>
             {claimableContracts > 0 && (
@@ -169,7 +179,7 @@ export function TopHud({
             title={`Moliya · Smena #${shiftDay}`}
             className={`hud-btn relative flex h-8 items-center gap-1 rounded-xl px-2 text-[10px] font-bold sm:px-2.5 sm:text-xs ${
               creditAtRisk || cash < 0 ? 'border-red-400/80 text-red-200' : 'text-amber-100'
-            }`}
+            } ${highlightTopHud ? 'tutorial-highlight-ring' : ''}`}
           >
             <span className="whitespace-nowrap">{t(lang, 'hudFinance')}</span>
           </button>
@@ -181,7 +191,9 @@ export function TopHud({
             onClick={onOpenMenu}
             aria-label={t(lang, 'hudMenu')}
             title={t(lang, 'hudMenu')}
-            className="hud-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base font-bold leading-none text-amber-200"
+            className={`hud-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base font-bold leading-none text-amber-200 ${
+              highlightTopHud ? 'tutorial-highlight-ring' : ''
+            }`}
           >
             ☰
           </button>

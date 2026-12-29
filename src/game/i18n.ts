@@ -57,6 +57,12 @@ const UZ: Dict = {
   hudMenu: 'Menyu',
   navMajmua: 'Majmua',
   navKonlar: 'Konlar',
+  startTour: 'Ekskursiyani boshlash',
+  tourSkip: 'O‘tkazib yuborish',
+  tourBack: 'Orqaga',
+  tourNext: 'Keyingi →',
+  tourFinish: 'Boshlash!',
+  tourMascotName: 'Kaskali geolog',
 };
 
 const RU: Dict = {

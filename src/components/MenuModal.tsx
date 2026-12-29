@@ -42,6 +42,7 @@ interface MenuModalProps extends SoundControlsProps {
   open: boolean;
   state: GameState;
   onResume: () => void;
+  onStartTour: () => void;
   onToTitle: () => void;
 }
 
@@ -54,6 +55,7 @@ export function MenuModal({
   onToggleMute,
   onVolume,
   onResume,
+  onStartTour,
   onToTitle,
 }: MenuModalProps) {
   const [soundOpen, setSoundOpen] = useState(false);
@@ -137,6 +139,17 @@ export function MenuModal({
             className="hud-btn-arbitration w-full rounded-2xl py-3 text-sm font-extrabold text-amber-50"
           >
             {t(lang, 'resume')}
+          </button>
+          <button
+            id="btn-menu-start-tour"
+            type="button"
+            onClick={() => {
+              setSoundOpen(false);
+              onStartTour();
+            }}
+            className="hud-btn w-full rounded-2xl py-2.5 text-xs font-bold text-amber-100"
+          >
+            🪖 {t(lang, 'startTour')}
           </button>
           <button
             type="button"
